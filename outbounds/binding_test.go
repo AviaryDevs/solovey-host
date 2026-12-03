@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MalenkiySolovey/solovey-host/coreruntime"
-	"github.com/MalenkiySolovey/solovey-host/hostref"
+	"github.com/AviaryDevs/solovey-host/coreruntime"
+	"github.com/AviaryDevs/solovey-host/hostref"
 )
 
 type testOwner struct {

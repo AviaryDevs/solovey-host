@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"strings"
 
-	hostresources "github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 // ValidProtectionEndpoint checks typed fields without returning platform syntax

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MalenkiySolovey/solovey-host/hostref"
+	"github.com/AviaryDevs/solovey-host/hostref"
 )
 
 const SchemaV1 = "solovey-ui/host-network-identity/v1"

@@ -2,7 +2,7 @@ package health
 
 import (
 	context "context"
-	hostresources "github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 	testing "testing"
 	time "time"
 )

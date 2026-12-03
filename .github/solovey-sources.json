@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "references": {
+    "host.module": "github.com/AviaryDevs/solovey-host",
+    "product.module": "github.com/AviaryDevs/solovey-ui"
+  },
+  "registryProjectionSHA256": "44e4ba3f6cec15b9db0baef30c3beaaac0a2f164be1672da40deccfca0343430"
+}

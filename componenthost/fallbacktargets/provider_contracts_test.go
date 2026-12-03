@@ -2,7 +2,7 @@ package fallbacktargets
 
 import (
 	"encoding/json"
-	hostresources "github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 	"strings"
 	"testing"
 	"time"

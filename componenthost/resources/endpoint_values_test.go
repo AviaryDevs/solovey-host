@@ -1,7 +1,7 @@
 package resources_test
 
 import (
-	r "github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	r "github.com/AviaryDevs/solovey-host/componenthost/resources"
 	"strings"
 	"testing"
 	"time"

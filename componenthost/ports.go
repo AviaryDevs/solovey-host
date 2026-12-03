@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/MalenkiySolovey/solovey-host/auditrecord"
-	"github.com/MalenkiySolovey/solovey-host/hostref"
-	"github.com/MalenkiySolovey/solovey-host/observation"
+	"github.com/AviaryDevs/solovey-host/auditrecord"
+	"github.com/AviaryDevs/solovey-host/hostref"
+	"github.com/AviaryDevs/solovey-host/observation"
 	"github.com/robfig/cron/v3"
 )
 

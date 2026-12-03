@@ -2,7 +2,7 @@ package fallbacktargets_test
 
 import (
 	"encoding/json"
-	target "github.com/MalenkiySolovey/solovey-host/componenthost/fallbacktargets"
+	target "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
 	"strings"
 	"testing"
 )

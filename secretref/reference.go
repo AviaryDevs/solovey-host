@@ -6,7 +6,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/MalenkiySolovey/solovey-host/operationref"
+	"github.com/AviaryDevs/solovey-host/operationref"
 )
 
 type Operation string

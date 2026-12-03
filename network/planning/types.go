@@ -5,8 +5,8 @@ package planning
 import (
 	"fmt"
 
-	"github.com/MalenkiySolovey/solovey-host/hostref"
-	networkintent "github.com/MalenkiySolovey/solovey-host/network/intent"
+	"github.com/AviaryDevs/solovey-host/hostref"
+	networkintent "github.com/AviaryDevs/solovey-host/network/intent"
 )
 
 const Schema = "solovey-ui/network-plan/v1"

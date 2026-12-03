@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/MalenkiySolovey/solovey-host/componenthost/deploymentidentity"
+	"github.com/AviaryDevs/solovey-host/componenthost/deploymentidentity"
 	"sort"
 	"strings"
 )

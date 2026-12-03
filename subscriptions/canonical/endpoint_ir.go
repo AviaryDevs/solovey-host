@@ -7,8 +7,8 @@ import (
 	"errors"
 	"strings"
 
-	clientfacts "github.com/MalenkiySolovey/solovey-host/subscriptions/clientfacts"
-	entityprotocol "github.com/MalenkiySolovey/solovey-host/subscriptions/protocoldefaults"
+	clientfacts "github.com/AviaryDevs/solovey-host/subscriptions/clientfacts"
+	entityprotocol "github.com/AviaryDevs/solovey-host/subscriptions/protocoldefaults"
 )
 
 const (

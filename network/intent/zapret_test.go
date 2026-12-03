@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MalenkiySolovey/solovey-host/hostref"
+	"github.com/AviaryDevs/solovey-host/hostref"
 )
 
 func TestZapretPacketPathIntentCarriesCompactPortRanges(t *testing.T) {

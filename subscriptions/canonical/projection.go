@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	entityprotocol "github.com/MalenkiySolovey/solovey-host/subscriptions/protocoldefaults"
+	entityprotocol "github.com/AviaryDevs/solovey-host/subscriptions/protocoldefaults"
 )
 
 var ErrUnsupportedProjection = errors.New("UNSUPPORTED: endpoint fields cannot be preserved in the requested representation")

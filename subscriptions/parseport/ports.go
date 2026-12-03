@@ -5,8 +5,8 @@ package parseport
 
 import (
 	"context"
-	"github.com/MalenkiySolovey/solovey-host/subscriptions/canonical"
-	"github.com/MalenkiySolovey/solovey-host/subscriptions/conversion"
+	"github.com/AviaryDevs/solovey-host/subscriptions/canonical"
+	"github.com/AviaryDevs/solovey-host/subscriptions/conversion"
 )
 
 type Options struct {

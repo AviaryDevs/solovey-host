@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	hostsurface "github.com/MalenkiySolovey/solovey-host/componenthost/hostsurface"
+	hostsurface "github.com/AviaryDevs/solovey-host/componenthost/hostsurface"
 )
 
 const (
