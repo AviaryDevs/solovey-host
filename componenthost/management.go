@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MalenkiySolovey/solovey-host/componenthost/manifest"
+	"github.com/AviaryDevs/solovey-host/componenthost/manifest"
 )
 
 var componentMutationMu sync.Mutex

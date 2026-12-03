@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MalenkiySolovey/solovey-host/hostref"
+	"github.com/AviaryDevs/solovey-host/hostref"
 )
 
 func TestAddressRangeFactsDoNotClaimLANWANOrReachability(t *testing.T) {

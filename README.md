@@ -39,7 +39,7 @@ Network facts retain their source, authority, observation time and expiry. Unkno
 import (
     "time"
 
-    "github.com/MalenkiySolovey/solovey-host/networkidentity"
+    "github.com/AviaryDevs/solovey-host/networkidentity"
 )
 
 snapshot := networkidentity.Empty(time.Now())
@@ -162,6 +162,12 @@ concurrency, cancellation, verification, ambiguous apply and failed recovery.
 ## License and provenance
 
 The library retains the original [GNU GPLv3 license](LICENSE). Source attribution, original paths and commit history are recorded in `SOURCE_PROVENANCE.json`. See [NOTICE](NOTICE) for attribution.
+
+The [checked-in source locations](.github/solovey-sources.json) pin the expected
+Go module names for the standalone source checks. Old tags keep their original
+module declaration. Use a single Host module path across a composed Go graph.
+When checking historical extraction hashes, the verifier restores the original
+module prefix only in Host self-imports; the extraction record is unchanged.
 
 ## Source bindings
 

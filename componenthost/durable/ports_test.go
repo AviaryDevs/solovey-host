@@ -1,7 +1,7 @@
 package durable
 
 import (
-	"github.com/MalenkiySolovey/solovey-host/hostref"
+	"github.com/AviaryDevs/solovey-host/hostref"
 	"testing"
 )
 

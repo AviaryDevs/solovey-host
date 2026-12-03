@@ -1,8 +1,8 @@
 package intent
 
 import (
-	hostresources "github.com/MalenkiySolovey/solovey-host/componenthost/resources"
-	"github.com/MalenkiySolovey/solovey-host/hostref"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
+	"github.com/AviaryDevs/solovey-host/hostref"
 )
 
 const ProtectionAllocation = "inet:solovey_protection"

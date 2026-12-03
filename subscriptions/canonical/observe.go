@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/MalenkiySolovey/solovey-host/outbounds"
+	"github.com/AviaryDevs/solovey-host/outbounds"
 )
 
 func ObserveOutbounds(format string, outbounds []map[string]any) Snapshot {

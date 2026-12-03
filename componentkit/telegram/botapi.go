@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/MalenkiySolovey/solovey-host/httpheader"
-	"github.com/MalenkiySolovey/solovey-host/redact"
+	"github.com/AviaryDevs/solovey-host/httpheader"
+	"github.com/AviaryDevs/solovey-host/redact"
 )
 
 const MaxRetryAfter = 300 * time.Second

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MalenkiySolovey/solovey-host/componenthost/manifest"
-	"github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	"github.com/AviaryDevs/solovey-host/componenthost/manifest"
+	"github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 const RemovalImpactV1 = "solovey.component-removal-impact/v1"

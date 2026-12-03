@@ -1,7 +1,7 @@
 package resources
 
 import (
-	hostfacts "github.com/MalenkiySolovey/solovey-host/componenthost/hostsurface"
+	hostfacts "github.com/AviaryDevs/solovey-host/componenthost/hostsurface"
 	"time"
 )
 

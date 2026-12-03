@@ -5,7 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	hostresources "github.com/MalenkiySolovey/solovey-host/componenthost/resources"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 	"net"
 	"sort"
 	"strings"

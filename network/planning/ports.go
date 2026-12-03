@@ -1,6 +1,6 @@
 package planning
 
-import networkintent "github.com/MalenkiySolovey/solovey-host/network/intent"
+import networkintent "github.com/AviaryDevs/solovey-host/network/intent"
 
 // ProtectionPlan exposes only copied read views. The concrete coordinator
 // retains the immutable plan and rejects foreign handles during acceptance.

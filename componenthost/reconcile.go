@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/MalenkiySolovey/solovey-host/componenthost/manifest"
+	"github.com/AviaryDevs/solovey-host/componenthost/manifest"
 )
 
 // Entry binds one installed lifecycle to its admitted local ports. Composition

@@ -1,4 +1,4 @@
-module github.com/MalenkiySolovey/solovey-host
+module github.com/AviaryDevs/solovey-host
 
 go 1.26.10
 

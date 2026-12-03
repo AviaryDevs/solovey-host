@@ -1,7 +1,7 @@
 package resources
 
 import (
-	"github.com/MalenkiySolovey/solovey-host/componenthost/deploymentidentity"
+	"github.com/AviaryDevs/solovey-host/componenthost/deploymentidentity"
 )
 
 type ExpectedApplicationOwnerV1 = deploymentidentity.ExpectedApplicationOwnerV1

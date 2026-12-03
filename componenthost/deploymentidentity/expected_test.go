@@ -2,7 +2,7 @@ package deploymentidentity_test
 
 import (
 	"encoding/json"
-	identity "github.com/MalenkiySolovey/solovey-host/componenthost/deploymentidentity"
+	identity "github.com/AviaryDevs/solovey-host/componenthost/deploymentidentity"
 	"strings"
 	"testing"
 )
