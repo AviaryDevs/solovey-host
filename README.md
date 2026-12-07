@@ -115,6 +115,23 @@ ComponentHost owns catalog projection and local lifecycle and metadata-removal r
 
 Bot API callers supply their approved HTTP client and operation context. The helper creates no background client, bot registration or polling loop. Proxy selection and validation remain with caller adapters. The only external Go dependency is the existing `github.com/robfig/cron/v3` v3.0.1 contract.
 
+## Stock OS integration contract
+
+Panel and Node adapters integrate through supported OS interfaces. Solovey owns
+its service definitions and its explicitly delegated resources, not the OS
+firewall, service manager, kernel or their packages. An adapter must not require
+patching, replacing or disabling independent system infrastructure, or weakening
+the host's ordinary network policy, to make a feature available.
+
+Composition and the existing privileged owner admit optional network features
+only against observed capabilities and a qualified lifecycle. Kernel version,
+package presence and process startup do not prove that admitted resources remain
+protected across ordinary firewall events or owner loss. An unqualified path
+stays unavailable without substituting an unprotected one. The restriction
+does not withdraw independent features. Absent or disabled components do not
+start new services or reserve resources; the owner must still complete any
+required drain and release before declaring their resources retired.
+
 ## Runtime selection
 
 `coreruntime.Select(ctx, intent, executor)` accepts an explicit Local Host, an
