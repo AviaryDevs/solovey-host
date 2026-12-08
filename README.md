@@ -131,6 +131,21 @@ stays unavailable without substituting an unprotected one. The restriction
 does not withdraw independent features. Absent or disabled components do not
 start new services or reserve resources; the owner must still complete any
 required drain and release before declaring their resources retired.
+### Managed failure of an optional packet path
+
+A qualified local Direct binding may use managed Zapret recovery. The owner
+stops issuing grants when a live resource check fails and exposes the affected
+bindings as degraded. Traffic on previously granted sockets and operations in
+flight may travel without Zapret processing until that generation is retired.
+Readiness has no guaranteed detection deadline.
+
+A replacement generation requires confirmed retirement of the old one and
+fresh readiness evidence from the packet path owner. Runtime failure grants no
+authority to change the selected outbound, routing, DNS, VPN confidentiality,
+kill switch, OS firewall policy or socket admission credentials. This policy
+covers only the explicitly selected local Direct path. Other paths retain their
+existing qualification requirements. Composition selects the policy using live
+platform evidence. The policy is absent from user configuration and backups.
 
 ## Runtime selection
 
