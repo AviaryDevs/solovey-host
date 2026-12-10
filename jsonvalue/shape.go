@@ -1,4 +1,4 @@
-// Package jsonvalue owns JSON shape checks shared by persisted entity domains.
+// Package jsonvalue provides shared JSON shape checks without owning storage.
 package jsonvalue
 
 import (

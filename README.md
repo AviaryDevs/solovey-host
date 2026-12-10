@@ -28,6 +28,7 @@
 | `scheduler` | Cancellation and drain behavior for existing scheduled jobs, using an injected operation lease. |
 | `secretref` and `operationref` | Scoped owner-use references, masked operation correlation and finite owner-controlled read views. |
 | `auditrecord` and `observation` | Existing neutral audit events and sample/history projections. |
+| `jsonvalue` | Bounded JSON shape checks for entity inputs; no storage, Core or protocol policy. |
 | `componentkit/telegram` | Stateless Bot API request, response and retry helpers for independent callers. |
 | `redact` and `httpheader` | Shared secret redaction and bounded text sanitization. |
 
