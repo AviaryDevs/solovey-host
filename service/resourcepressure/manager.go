@@ -15,7 +15,7 @@ import (
 	"github.com/AviaryDevs/solovey-backend/storage/model"
 	dbsqlite "github.com/AviaryDevs/solovey-backend/storage/sqlite"
 	configstorage "github.com/AviaryDevs/solovey-ui/config/storage"
-	"github.com/AviaryDevs/solovey-ui/internal/ops/mountevidence"
+	"github.com/AviaryDevs/solovey-platform/mountevidence"
 	domain "github.com/AviaryDevs/solovey-ui/internal/ops/resourcepressure"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
