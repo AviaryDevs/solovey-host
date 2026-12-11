@@ -7,7 +7,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	canonical "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
 	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
 	"sort"
@@ -18,11 +17,11 @@ import (
 
 const (
 	TargetSchemaV1 = "solovey-ui/fallback-target/v1"
-	LeaseSchemaV1  = "solovey-ui/fallback-target-lease/v1"
+	LeaseSchemaV1  = canonical.LeaseSchemaV1
 	maxTargets     = 4096
 	// MaxReferenceLeases bounds neutral and persistent lease stores. Capacity
 	// exhaustion fails closed instead of growing an unbounded decision map.
-	MaxReferenceLeases = 4096
+	MaxReferenceLeases = canonical.MaxReferenceLeases
 )
 
 type Readiness = canonical.Readiness
@@ -62,59 +61,9 @@ type TargetV1 struct {
 	ReasonCodes            []string           `json:"reasonCodes,omitempty"`
 }
 
-type TargetReferenceV1 struct {
-	ProviderID              string `json:"providerId"`
-	TargetID                string `json:"targetId"`
-	PublishRevision         string `json:"publishRevision"`
-	ContentDigest           string `json:"contentDigest"`
-	ApprovedLocalEndpointID string `json:"approvedLocalEndpointId"`
-	ProviderHealthRevision  string `json:"providerHealthRevision"`
-}
+type TargetReferenceV1 = canonical.TargetReferenceV1
 
-type ReferenceLeaseV1 struct {
-	Schema                  string   `json:"schema"`
-	LeaseID                 string   `json:"leaseId"`
-	HolderID                string   `json:"holderId"`
-	ProviderID              string   `json:"providerId"`
-	TargetID                string   `json:"targetId"`
-	PublishRevision         string   `json:"publishRevision"`
-	ContentDigest           string   `json:"contentDigest"`
-	ApprovedLocalEndpointID string   `json:"approvedLocalEndpointId"`
-	ProviderHealthRevision  string   `json:"providerHealthRevision"`
-	IssuedAt                int64    `json:"issuedAt"`
-	RenewedAt               int64    `json:"renewedAt"`
-	ExpiresAt               int64    `json:"expiresAt"`
-	ReleasedAt              int64    `json:"releasedAt,omitempty"`
-	State                   string   `json:"state"`
-	ReasonCodes             []string `json:"reasonCodes,omitempty"`
-}
-
-func (l ReferenceLeaseV1) Fresh(now time.Time) bool {
-	return l.Validate(now) == nil && l.State == "ACTIVE" && l.ExpiresAt > now.UTC().Unix() && l.ReleasedAt == 0
-}
-
-func (l ReferenceLeaseV1) Validate(_ time.Time) error {
-	if l.Schema != LeaseSchemaV1 || !validOpaqueID(l.LeaseID, 128) || !validOpaqueID(l.HolderID, 128) || l.IssuedAt <= 0 || l.RenewedAt < l.IssuedAt || l.ExpiresAt < l.RenewedAt || !validReasons(l.ReasonCodes) {
-		return errors.New("fallback lease contract is invalid")
-	}
-	if err := validReference(TargetReferenceV1{l.ProviderID, l.TargetID, l.PublishRevision, l.ContentDigest, l.ApprovedLocalEndpointID, l.ProviderHealthRevision}); err != nil {
-		return err
-	}
-	switch l.State {
-	case "ACTIVE":
-		if l.ReleasedAt != 0 {
-			return errors.New("active fallback lease has a release time")
-		}
-	case "STALE":
-	case "RELEASED":
-		if l.ReleasedAt <= 0 || l.ExpiresAt > l.ReleasedAt {
-			return errors.New("released fallback lease time is invalid")
-		}
-	default:
-		return errors.New("fallback lease state is invalid")
-	}
-	return nil
-}
+type ReferenceLeaseV1 = canonical.ReferenceLeaseV1
 
 type Provider interface {
 	ProviderID() string
@@ -221,10 +170,7 @@ func (r *Registry) Resolve(ctx context.Context, ref TargetReferenceV1, now time.
 	return TargetV1{}, errors.New("fallback_target_missing")
 }
 
-type LeaseStore interface {
-	SaveLease(context.Context, ReferenceLeaseV1) error
-	LoadLease(context.Context, string) (ReferenceLeaseV1, error)
-}
+type LeaseStore = canonical.LeaseStore
 
 type LeaseManager struct {
 	Registry *Registry
@@ -362,12 +308,7 @@ func isSHA256(value string) bool {
 	return err == nil
 }
 
-func validReference(ref TargetReferenceV1) error {
-	if !validOpaqueID(ref.ProviderID, 128) || !validOpaqueID(ref.TargetID, 128) || !validOpaqueID(ref.PublishRevision, 128) || !isSHA256(ref.ContentDigest) || !validOpaqueID(ref.ApprovedLocalEndpointID, 128) || !validOpaqueID(ref.ProviderHealthRevision, 128) {
-		return errors.New("fallback target reference is invalid")
-	}
-	return nil
-}
+func validReference(ref TargetReferenceV1) error { return ref.Validate() }
 
 func validOpaqueID(value string, limit int) bool {
 	value = strings.TrimSpace(value)
@@ -418,38 +359,8 @@ func normalizeReasons(values []string) []string {
 	return out
 }
 
-type MemoryStore struct {
-	mu     sync.Mutex
-	leases map[string]ReferenceLeaseV1
-}
+type MemoryStore = canonical.MemoryStore
 
-func NewMemoryStore() *MemoryStore { return &MemoryStore{leases: make(map[string]ReferenceLeaseV1)} }
-func (s *MemoryStore) SaveLease(_ context.Context, value ReferenceLeaseV1) error {
-	if s == nil {
-		return fmt.Errorf("lease store unavailable")
-	}
-	if err := value.Validate(time.Now().UTC()); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, exists := s.leases[value.LeaseID]; !exists && len(s.leases) >= MaxReferenceLeases {
-		return errors.New("fallback_target_lease_capacity_exceeded")
-	}
-	s.leases[value.LeaseID] = value
-	return nil
-}
-func (s *MemoryStore) LoadLease(_ context.Context, id string) (ReferenceLeaseV1, error) {
-	if s == nil {
-		return ReferenceLeaseV1{}, fmt.Errorf("lease store unavailable")
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	value, ok := s.leases[id]
-	if !ok {
-		return ReferenceLeaseV1{}, errors.New("fallback_target_lease_missing")
-	}
-	return value, nil
-}
+func NewMemoryStore() *MemoryStore { return canonical.NewMemoryStore() }
 
 var Default = NewRegistry()
