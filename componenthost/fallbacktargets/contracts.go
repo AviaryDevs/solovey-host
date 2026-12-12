@@ -226,7 +226,14 @@ func (m LeaseManager) Renew(ctx context.Context, leaseIDValue string, ttl time.D
 		}
 		return ReferenceLeaseV1{}, errors.New("fallback_target_lease_stale")
 	}
-	ref := TargetReferenceV1{lease.ProviderID, lease.TargetID, lease.PublishRevision, lease.ContentDigest, lease.ApprovedLocalEndpointID, lease.ProviderHealthRevision}
+	ref := TargetReferenceV1{
+		ProviderID:              lease.ProviderID,
+		TargetID:                lease.TargetID,
+		PublishRevision:         lease.PublishRevision,
+		ContentDigest:           lease.ContentDigest,
+		ApprovedLocalEndpointID: lease.ApprovedLocalEndpointID,
+		ProviderHealthRevision:  lease.ProviderHealthRevision,
+	}
 	if _, err = m.Registry.Resolve(ctx, ref, now); err != nil {
 		lease.State = "STALE"
 		lease.ExpiresAt = now.Unix()
