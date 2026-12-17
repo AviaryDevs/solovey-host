@@ -26,7 +26,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify observation registry source history
+      - name: Verify resource and observation registry source history
         shell: bash
         run: |
           git merge-base --is-ancestor 42a0def889be75c013b51f21c0406c1afe8f6466 HEAD
@@ -35,6 +35,9 @@ jobs:
           git merge-base --is-ancestor b505e95af62a8fda8463aa4a73fb2f402362d0db HEAD
           git merge-base --is-ancestor 1d3e77e57384e06afdba6f8927c87038c46f7c38 HEAD
           git merge-base --is-ancestor e4e75fa4166b18f1f40e4330d8b8d78aae746cc5 HEAD
+          git merge-base --is-ancestor 5a2e9e114f1d470eeb1b99b660c8c03a62e47236 HEAD
+          git merge-base --is-ancestor 376006fda5de3e77df58e9d3b13c31c770aa8eff HEAD
+          git merge-base --is-ancestor e51d9f86de50ec44db37802945acc0a8d0eb49e6 HEAD
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
           go-version-file: go.mod

@@ -6,28 +6,6 @@ import (
 	"time"
 )
 
-func interceptionFactFixture(t *testing.T, now time.Time) InterceptionInboundFactV1 {
-	t.Helper()
-	digest := Revision("fixture")
-	fact, err := FinalizeInterceptionFactV1(InterceptionInboundFactV1{
-		ProviderID: "core", ProviderRevision: InterceptionProviderRevisionV1,
-		ResourceID: "inbound:7", EndpointID: "endpoint:0123456789abcdef",
-		InboundDatabaseID: 7, InboundTag: "redirect-in", Kind: InterceptionRedirectV1,
-		Network: NetworkTCP, AddressFamily: AddressFamilyIPv4,
-		ConfiguredBind: "0.0.0.0", ConfiguredPort: 15001,
-		Ownership: InterceptionProviderManagedV1, ListenerState: InterceptionListenerObservedExactV1,
-		ConfigurationRevision: digest, RuntimeRevision: digest, RuntimeGenerationRevision: digest,
-		ListenerRevision: digest, CoreSemanticRevision: digest, LinuxOnly: true,
-		OriginalDestinationMechanism: "SO_ORIGINAL_DST", OriginalDestinationPreserved: true,
-		SourcePreserved: true, RuntimeReady: true,
-		ObservedAt: now.Unix(), ExpiresAt: now.Add(time.Minute).Unix(),
-	})
-	if err != nil {
-		t.Fatalf("finalize fixture: %v", err)
-	}
-	return fact
-}
-
 type interceptionProviderFixture struct {
 	id   string
 	fact InterceptionInboundFactV1

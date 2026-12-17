@@ -10,15 +10,15 @@
 | `networkidentity` | Address classification, evidence freshness, bounded snapshots and deterministic revisions. |
 | `componenthost` and `componenthost/manifest` | Validated component descriptors, declared capabilities, neutral lifecycle contracts and the shared bounded supervisor loop. |
 | `componenthost/durable` | Owner-scoped migration, restore, inspection and data-drop capabilities; no storage handles. |
-| `componenthost/resources` | Protected resource and endpoint values, exact Fronting/local-proxy/interception references, transport facts and bounded lease/CAS validation; registries and provider execution stay with their owners. |
+| `componenthost/resources` | Protected resource inventory, exact Fronting/local-proxy/interception references, transport facts, bounded registries and lease/CAS validation. Callers register providers; providers retain execution and lease authority. |
 | `componenthost/hostsurface` | Socket, process, service and listener-owner evidence values with exact identity and freshness validation. |
 | `componenthost/deploymentidentity` | Supervisor-neutral expected application-owner value; installed proof loading stays with deployment adapters. |
 | `componenthost/fallbacktargets` | Bounded target facts, exact references, provider requests and reservation CAS validation; registry and provider storage stay with their owners. |
 | `network/intent` | Shared value-only network intent vocabulary; allocation, accepted plans and execution remain with Network Planner. |
 | `network/nftcontract` | Existing bounded NFT adapter request/result values; path admission, managed-table validation, execution, observation and rollback remain with the platform owner. |
 | `network/planning` | Existing coordinator input/error/ownership views and read interfaces for private immutable plan and candidate receipts; allocation, acceptance, comparison and execution remain with the coordinator. |
-| `componenthost/health` | Revision-bound evidence and typed protocol/local-proxy/interception probe values with exact identity and freshness validation; the caller retains registration, replay/generation state and probe execution. |
-| `componenthost/publicsurface` | Managed public request context and classified observations; the caller retains routing and delivery. |
+| `componenthost/health` | Revision-bound evidence and typed protocol/local-proxy/interception probe registries. The caller retains replay/generation state and probe execution. |
+| `componenthost/publicsurface` | Managed public request context and bounded observation dispatch; the caller retains routing and delivery. |
 | `outbounds` | Source binding preview, revision/capability admission and verified write receipts through the existing Outbounds owner. |
 | `subscriptions/canonical` and `subscriptions/conversion` | Existing format-neutral snapshots, source observations, identity-preserving merge and checked client projections shared by source import and Publishing. |
 | `subscriptions/clientfacts` and `subscriptions/protocoldefaults` | Portable protocol credential/delivery schema and existing transport defaults; runtime admission remains with the caller. |
@@ -56,8 +56,10 @@ Protected resources expose their configured tuple through
 APIs keep the same signatures. A configured identity establishes no observed
 socket ownership. `ConfiguredListenIntents`, `PreservationEndpointKeys` and
 management/recovery validators preserve conservative coverage and reject
-incomplete or stale evidence. Callers retain observation, registration and
-authorization. A sealed listener-owner value is evidence to validate against
+incomplete or stale evidence. Callers supply and unregister their own
+providers and retain observation and authorization. The inventory and typed
+resource registries share one 128-call limit; a timed-out provider holds its
+slot until it returns. A sealed listener-owner value is evidence to validate against
 the trusted producer and current revisions, never an execution grant.
 
 `network/intent` contains the existing typed fields and JSON representations.

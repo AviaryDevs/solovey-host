@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AviaryDevs/solovey-ui/componenthost/hostref"
+	"github.com/AviaryDevs/solovey-host/hostref"
 )
 
 func configuredIdentityFixture() ProtectableResource {
@@ -26,7 +26,7 @@ func TestResourceIdentityPreservesLegacyWireAndFingerprint(t *testing.T) {
 	if err := json.Unmarshal(legacy, &decoded); err != nil || decoded.Identity.ValidFor(decoded.ConfiguredResource()) {
 		t.Fatal("missing legacy identity became known", err)
 	}
-	resource.Identity = LocalConfiguredIdentity(resource)
+	resource.Identity = LocalConfiguredIdentity(resource.ConfiguredResource())
 	if !resource.Identity.ValidFor(resource.ConfiguredResource()) || resource.Identity.Host != hostref.Local() ||
 		resource.Identity.ObservationStatus != ResourceObservationUnknown || resource.Identity.ObservedRevision != "" {
 		t.Fatalf("configured Local identity: %+v", resource.Identity)
@@ -60,7 +60,7 @@ func TestRegistryDropsUnboundIdentityWithoutChangingCanonicalOwnership(t *testin
 	} {
 		t.Run(name, func(t *testing.T) {
 			resource := configuredIdentityFixture()
-			resource.Identity = LocalConfiguredIdentity(resource)
+			resource.Identity = LocalConfiguredIdentity(resource.ConfiguredResource())
 			change(&resource)
 			if resource.Identity.ValidFor(resource.ConfiguredResource()) {
 				t.Fatal("unbound metadata validated")
@@ -89,7 +89,7 @@ func TestResourceIdentityRequiresBoundedCanonicalInputs(t *testing.T) {
 	} {
 		resource := configuredIdentityFixture()
 		change(&resource)
-		if LocalConfiguredIdentity(resource) != nil {
+		if LocalConfiguredIdentity(resource.ConfiguredResource()) != nil {
 			t.Fatal("invalid canonical input gained identity")
 		}
 	}
@@ -97,7 +97,7 @@ func TestResourceIdentityRequiresBoundedCanonicalInputs(t *testing.T) {
 
 func TestRegistryIdentityIsClonedAndHasOneCanonicalOwner(t *testing.T) {
 	resource := configuredIdentityFixture()
-	resource.Identity = LocalConfiguredIdentity(resource)
+	resource.Identity = LocalConfiguredIdentity(resource.ConfiguredResource())
 	registry := NewRegistry(time.Minute)
 	registerTestContributor(t, registry, &testContributor{owner: "core", items: []ProtectableResource{resource}})
 	first := registry.Refresh(t.Context())
@@ -111,7 +111,7 @@ func TestRegistryIdentityIsClonedAndHasOneCanonicalOwner(t *testing.T) {
 	}
 	foreign := configuredIdentityFixture()
 	foreign.Owner = "foreign"
-	foreign.Identity = LocalConfiguredIdentity(foreign)
+	foreign.Identity = LocalConfiguredIdentity(foreign.ConfiguredResource())
 	registerTestContributor(t, registry, &testContributor{owner: "foreign", items: []ProtectableResource{foreign}})
 	resource.Identity.Owner = "core"
 	current := registry.Refresh(t.Context())

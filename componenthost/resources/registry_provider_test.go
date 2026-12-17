@@ -7,6 +7,15 @@ import (
 	"time"
 )
 
+type callBudgetContributor struct {
+	call func() ([]ProtectableResource, error)
+}
+
+func (callBudgetContributor) Owner() string { return "budget-test" }
+func (c callBudgetContributor) ListProtectableResources(context.Context) ([]ProtectableResource, error) {
+	return c.call()
+}
+
 func TestProviderCanceledReadRetainsCapacityUntilActualReturn(t *testing.T) {
 	waitForDrain := func() {
 		t.Helper()
@@ -30,25 +39,31 @@ func TestProviderCanceledReadRetainsCapacityUntilActualReturn(t *testing.T) {
 	var calls atomic.Int32
 	for range maxContributors {
 		ctx, cancel := context.WithCancel(t.Context())
+		inventory := NewRegistry(time.Minute)
 		// Cancel only after entry: a short timer could legitimately expire
 		// before admission on a busy coverage/race runner. Registry deadline
 		// delivery is independently covered by the blocking-contributor test.
-		_, err := callResourceProvider(ctx, time.Hour, func(context.Context) (int, error) {
+		registerTestContributor(t, inventory, callBudgetContributor{call: func() ([]ProtectableResource, error) {
 			calls.Add(1)
 			cancel()
 			<-release
-			return 42, nil
-		})
+			return nil, nil
+		}})
+		got := inventory.Refresh(ctx)
 		cancel()
-		if err == nil {
-			t.Fatal("uncooperative provider escaped cancellation")
+		if len(got.Errors) != 1 || got.Errors[0].Message != "resource contributor is unavailable" {
+			t.Fatalf("uncooperative provider escaped cancellation: %+v", got)
 		}
 	}
-	if _, err := callResourceProvider(t.Context(), time.Second, func(context.Context) (int, error) {
-		calls.Add(1)
-		return 42, nil
-	}); err == nil {
-		t.Fatal("exhausted provider capacity admitted another worker")
+	transports := NewInboundTransportRegistryV2()
+	provider := &mutableInboundTransportProviderFixture{id: "transport-budget"}
+	stop, err := transports.Register(provider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if facts, err := transports.Facts(t.Context(), time.Now()); err == nil || err.Error() != "inbound_transport_provider_v2_unavailable" || len(facts) != 0 {
+		t.Fatalf("exhausted inventory budget admitted another provider: %+v %v", facts, err)
 	}
 	if calls.Load() != maxContributors || len(resourceProviderCalls) != maxContributors {
 		t.Fatalf("workers=%d slots=%d", calls.Load(), len(resourceProviderCalls))

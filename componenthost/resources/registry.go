@@ -1,7 +1,5 @@
 package resources
 
-import canonical "github.com/AviaryDevs/solovey-host/componenthost/resources"
-
 import (
 	"context"
 	"errors"
@@ -11,16 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/AviaryDevs/solovey-ui/componenthost/deploymentidentity"
+	"github.com/AviaryDevs/solovey-host/componenthost/deploymentidentity"
 )
 
 const (
-	defaultCacheTTL = 5 * time.Second
-	// MaxResourceFacts bounds the neutral inventory retained and exposed by a
-	// single snapshot. A truncated snapshot carries an error so consumers that
-	// require completeness fail closed.
-	MaxResourceFacts                  = canonical.MaxResourceFacts
-	MaxEndpointsPerResource           = canonical.MaxEndpointsPerResource
+	defaultCacheTTL                   = 5 * time.Second
 	MaxAdvertisedEndpointsPerResource = 16
 	maxResourceStringValues           = 32
 	maxContributors                   = 128
@@ -31,6 +24,12 @@ type registeredContributor struct {
 	id          uint64
 	owner       string
 	contributor ResourceContributor
+}
+
+// ResourceContributor supplies the read-only inventory owned by a provider.
+type ResourceContributor interface {
+	Owner() string
+	ListProtectableResources(context.Context) ([]ProtectableResource, error)
 }
 
 type cachedSnapshot struct {
@@ -487,15 +486,6 @@ func boundedAdvertisedEndpoints(values []AdvertisedEndpoint) ([]AdvertisedEndpoi
 		}
 	}
 	return result, invalid
-}
-
-func normalizeCapability(value CapabilityValue) CapabilityValue {
-	switch value {
-	case CapabilityYes, CapabilityNo, CapabilityUnknown:
-		return value
-	default:
-		return CapabilityUnknown
-	}
 }
 
 func listContributor(ctx context.Context, contributor ResourceContributor) (items []ProtectableResource, err error) {

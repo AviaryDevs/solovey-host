@@ -16,12 +16,6 @@ func (p transportProviderFixture) InboundTransportCapabilitiesV2(context.Context
 	return p.facts, nil
 }
 
-func validTransportFact(now time.Time, resource string) InboundTransportCapabilityV2 {
-	digest := Revision(resource)
-	feature := FinalizeRuntimeBuildFeatureV1(RuntimeBuildFeatureV1{Feature: "with_quic", State: RuntimeFeatureSupported, RuntimeIdentity: digest, SourceRevision: digest, ModuleRevision: digest, BuildProfileRevision: digest, ObservationMethod: "compile_tag", ObservedAt: now.Unix(), ExpiresAt: now.Add(time.Minute).Unix()})
-	return FinalizeInboundTransportCapabilityV2(InboundTransportCapabilityV2{ProviderID: "provider", ContributorID: "contributor", ResourceID: resource, InboundDatabaseID: 1, InboundType: "direct", StrategyClass: TransportPlainUDP, ConfigurationRevision: digest, EffectiveRuntimeRevision: digest, PinnedRuntimeIdentity: digest, BuildFeature: feature, EffectiveNetworks: []Network{NetworkUDP}, EffectiveNetworksRevision: digest, TransportRevision: digest, SocketIntentRevision: digest, AuthenticationRevision: digest, TLSSemanticRevision: digest, UDPTimeoutRevision: digest, ListenerOwnerRevision: digest, RuntimeGenerationRevision: digest, ActionableDirectUDPSocket: true, ObservedAt: now.Unix(), ExpiresAt: now.Add(time.Minute).Unix()})
-}
-
 func TestInboundTransportRegistryDeterministicBoundedAndFailClosed(t *testing.T) {
 	now := time.Unix(1000, 0)
 	first := validTransportFact(now, "core:inbound:2")
