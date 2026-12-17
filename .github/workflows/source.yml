@@ -23,6 +23,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify observation registry source history
+        shell: bash
+        run: |
+          git merge-base --is-ancestor 0a0f29fe86df5466d11af5d2d87614ef4b4d91e4 HEAD
+          git merge-base --is-ancestor b505e95af62a8fda8463aa4a73fb2f402362d0db HEAD
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
           go-version-file: go.mod
