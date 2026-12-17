@@ -2,19 +2,17 @@ package publicsurface
 
 import (
 	"errors"
-	canonical "github.com/AviaryDevs/solovey-host/componenthost/publicsurface"
 	"strings"
 	"sync"
 	"sync/atomic"
 )
-
-type Observation = canonical.Observation
 
 const (
 	maxObservationBuffer      = 4096
 	maxObservationSubscribers = 64
 )
 
+// Subscription is a bounded consumer of already classified observations.
 type Subscription struct {
 	channel  chan Observation
 	dropped  atomic.Uint64
@@ -116,9 +114,13 @@ func boundedToken(value string, limit int) bool {
 
 var observations = newObservationRegistry()
 
+// SubscribeObservations registers a bounded non-blocking consumer. The
+// idempotent unsubscribe removes it from future snapshots without closing a
+// channel that a concurrent publisher may still be using.
 func SubscribeObservations(buffer int) (*Subscription, func(), error) {
 	return observations.Subscribe(buffer)
 }
 
+// EmitObservation publishes a classified observation without waiting for readers.
 func EmitObservation(value Observation) (int, int) { return observations.Emit(value) }
 func ObservationSubscribers() int                  { return observations.Subscribers() }

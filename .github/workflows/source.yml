@@ -29,6 +29,8 @@ jobs:
       - name: Verify observation registry source history
         shell: bash
         run: |
+          git merge-base --is-ancestor 42a0def889be75c013b51f21c0406c1afe8f6466 HEAD
+          git merge-base --is-ancestor ceb488bf0161df1876eae83b1aa3103a5afc8be2 HEAD
           git merge-base --is-ancestor 0a0f29fe86df5466d11af5d2d87614ef4b4d91e4 HEAD
           git merge-base --is-ancestor b505e95af62a8fda8463aa4a73fb2f402362d0db HEAD
           git merge-base --is-ancestor 1d3e77e57384e06afdba6f8927c87038c46f7c38 HEAD
