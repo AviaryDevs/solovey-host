@@ -42,6 +42,8 @@ jobs:
           git merge-base --is-ancestor baf0c2a81bd06116d151f32cae62db2895119fdf HEAD
           git merge-base --is-ancestor 79e0489d028c4846b80ac6062f2b40945fb4a3af HEAD
           git merge-base --is-ancestor ef96c302838d5a0232444b2f33deba1403f67418 HEAD
+          git merge-base --is-ancestor 3c67585976e82118dfe8b37dc6a5e8e4f700b40c HEAD
+          git merge-base --is-ancestor c1086992b3b6378851dec5dcc71e117343af337f HEAD
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
         with:
           go-version-file: go.mod
