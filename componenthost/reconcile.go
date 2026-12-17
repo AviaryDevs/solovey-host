@@ -55,7 +55,7 @@ func Reconcile(ctx context.Context, running, active []Entry, observations Lifecy
 		if _, ok := activeByID[entry.ID]; ok {
 			continue
 		}
-		err := callLifecycle(entry.ID, "stop", func() error { return entry.Lifecycle.Stop(ctx) })
+		err := CallLifecycle(entry.ID, "stop", func() error { return entry.Lifecycle.Stop(ctx) })
 		if observations != nil {
 			observations.RecordStop(entry.ID, err == nil)
 		}
@@ -74,7 +74,7 @@ func Reconcile(ctx context.Context, running, active []Entry, observations Lifecy
 			joined = errors.Join(joined, err)
 			continue
 		}
-		err := callLifecycle(entry.ID, "start", func() error { return entry.Lifecycle.Start(ctx, entry.Ports) })
+		err := CallLifecycle(entry.ID, "start", func() error { return entry.Lifecycle.Start(ctx, entry.Ports) })
 		if observations != nil {
 			observations.RecordStart(entry.ID, err == nil)
 		}
@@ -99,7 +99,7 @@ func Stop(ctx context.Context, running []Entry, observations LifecycleRecorder) 
 }
 
 func validateEntries(entries []Entry) error {
-	if len(entries) > 64 {
+	if len(entries) > MaxRegisteredComponents {
 		return errors.New("component lifecycle bound exceeded")
 	}
 	seen := make(map[string]bool, len(entries))
@@ -112,7 +112,9 @@ func validateEntries(entries []Entry) error {
 	return nil
 }
 
-func callLifecycle(id, action string, call func() error) (err error) {
+// CallLifecycle preserves recoverable owner failures across the lifecycle boundary.
+// It does not admit calls or own migration, storage, or removal policy.
+func CallLifecycle(id, action string, call func() error) (err error) {
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err = fmt.Errorf("component %q %s panic: %v", id, action, recovered)

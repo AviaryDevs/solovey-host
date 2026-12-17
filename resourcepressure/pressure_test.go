@@ -68,26 +68,6 @@ func TestEvaluatorHysteresisRecoveryStalenessAndNoWriteStormRevision(t *testing.
 	}
 }
 
-func TestPressureAdmissionPreservesSecurityStatusAndRecovery(t *testing.T) {
-	for _, class := range []string{"essential", "recovery_essential", "interactive", "status", "security_critical"} {
-		if decision := Decide(StateCritical, class); !decision.Allowed {
-			t.Fatalf("critical pressure blocked %s: %#v", class, decision)
-		}
-	}
-	for _, class := range []string{"heavy_mutation", "expensive", "optional", "bounded_component", "configuration"} {
-		decision := Decide(StateCritical, class)
-		if decision.Allowed || decision.RetryAfter <= 0 {
-			t.Fatalf("critical pressure admitted %s: %#v", class, decision)
-		}
-	}
-	if decision := Decide(StateUnknown, "heavy_mutation"); decision.Allowed {
-		t.Fatal("unknown pressure admitted a heavy mutation")
-	}
-	if decision := Decide(StateRecovering, "heavy_mutation"); decision.Allowed || decision.RetryAfter == 0 {
-		t.Fatalf("recovering pressure admitted a heavy mutation: %#v", decision)
-	}
-}
-
 func TestEvaluatorDistinguishesInapplicableFromUnavailableRequiredSignal(t *testing.T) {
 	thresholds := []Threshold{
 		{ID: "disk.free_ratio", Direction: LowerIsWorse, Warning: .20, Constrained: .10, Critical: .05, Required: true},
@@ -141,7 +121,7 @@ func TestPressureRejectsUnsafeThresholdsAndNumericSignals(t *testing.T) {
 }
 
 func BenchmarkPressureSampleNormalizationAndTransition(b *testing.B) {
-	evaluator, err := NewEvaluator(DefaultThresholds())
+	evaluator, err := NewEvaluator([]Threshold{{ID: "fixture.0", Direction: HigherIsWorse, Warning: 1, Constrained: 2, Critical: 3}})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -154,13 +134,6 @@ func BenchmarkPressureSampleNormalizationAndTransition(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		evaluator.Evaluate(now, signals)
-	}
-}
-
-func BenchmarkPressureAdmissionLookup(b *testing.B) {
-	b.ReportAllocs()
-	for b.Loop() {
-		_ = Decide(StateConstrained, "heavy_mutation")
 	}
 }
 

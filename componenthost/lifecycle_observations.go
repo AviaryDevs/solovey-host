@@ -1,54 +1,48 @@
-package state
+package componenthost
 
 import (
 	"sync"
 	"time"
 
-	"github.com/AviaryDevs/solovey-ui/componenthost/installstate"
-	"github.com/AviaryDevs/solovey-ui/internal/components/manifest"
+	"github.com/AviaryDevs/solovey-host/componenthost/manifest"
 )
-
-// LifecycleObservation is the last lifecycle call result in this process. It is
-// not a health/readiness assertion. InstanceRetention refers only to the
-// supervisor's runtime instance, never to external resources owned by a feature.
-type LifecycleObservation struct {
-	Phase             string     `json:"phase"`
-	InstanceRetention string     `json:"instanceRetention"`
-	Source            string     `json:"source"`
-	ObservedAt        *time.Time `json:"observedAt,omitempty"`
-	ReasonCode        string     `json:"reasonCode"`
-}
 
 const (
-	LifecycleStarted      = "STARTED"
-	LifecycleStartFailed  = "START_FAILED"
-	LifecycleStopped      = "STOPPED"
-	LifecycleStopFailed   = "STOP_FAILED"
-	LifecycleNotObserved  = "NOT_OBSERVED"
-	LifecycleBinaryAbsent = "BINARY_ABSENT"
-	LifecycleNotInstalled = "NOT_INSTALLED"
-	InstanceRetained      = "RETAINED"
-	InstanceReleased      = "RELEASED"
-	InstanceUnknown       = "UNKNOWN"
+	MaxLifecycleObservations = 256
+	LifecycleStarted         = "STARTED"
+	LifecycleStartFailed     = "START_FAILED"
+	LifecycleStopped         = "STOPPED"
+	LifecycleStopFailed      = "STOP_FAILED"
+	LifecycleNotObserved     = "NOT_OBSERVED"
+	LifecycleBinaryAbsent    = "BINARY_ABSENT"
+	LifecycleNotInstalled    = "NOT_INSTALLED"
+	InstanceRetained         = "RETAINED"
+	InstanceReleased         = "RELEASED"
+	InstanceUnknown          = "UNKNOWN"
 )
 
-var lifecycleResults = struct {
-	sync.RWMutex
+// LifecycleObservations contains one product's bounded process-local results.
+// It has no process-global instance and never owns a worker or a resource.
+type LifecycleObservations struct {
+	mu      sync.RWMutex
 	epoch   uint64
 	results map[string]LifecycleObservation
-}{}
+}
 
 // LifecyclePublisher belongs to one supervisor incarnation. New construction
 // starts a new process-local observation epoch; older publishers cannot replace
 // its results after a late lifecycle call completes.
-type LifecyclePublisher struct{ epoch uint64 }
+type LifecyclePublisher struct {
+	store *LifecycleObservations
+	epoch uint64
+}
 
-func NewLifecyclePublisher() LifecyclePublisher {
-	lifecycleResults.Lock()
-	defer lifecycleResults.Unlock()
+func (lifecycleResults *LifecycleObservations) NewPublisher() LifecyclePublisher {
+	lifecycleResults.mu.Lock()
+	defer lifecycleResults.mu.Unlock()
 	lifecycleResults.epoch++
 	lifecycleResults.results = make(map[string]LifecycleObservation)
-	return LifecyclePublisher{epoch: lifecycleResults.epoch}
+	return LifecyclePublisher{store: lifecycleResults, epoch: lifecycleResults.epoch}
 }
 
 func (p LifecyclePublisher) RecordStart(id string, succeeded bool) {
@@ -70,8 +64,12 @@ func (p LifecyclePublisher) RecordStop(id string, succeeded bool) {
 // Snapshot reports this supervisor incarnation's last result. Current is false
 // for a replaced publisher; no result in a current incarnation stays unknown.
 func (p LifecyclePublisher) Snapshot(id string) (result LifecycleObservation, current bool) {
-	lifecycleResults.RLock()
-	defer lifecycleResults.RUnlock()
+	lifecycleResults := p.store
+	if lifecycleResults == nil {
+		return LifecycleObservation{}, false
+	}
+	lifecycleResults.mu.RLock()
+	defer lifecycleResults.mu.RUnlock()
 	if p.epoch == 0 || p.epoch != lifecycleResults.epoch {
 		return LifecycleObservation{}, false
 	}
@@ -84,15 +82,16 @@ func (p LifecyclePublisher) Snapshot(id string) (result LifecycleObservation, cu
 }
 
 func (p LifecyclePublisher) record(id, phase, retention, reason string) {
-	if manifest.ValidateID(id) != nil {
+	lifecycleResults := p.store
+	if lifecycleResults == nil || manifest.ValidateID(id) != nil {
 		return
 	}
-	lifecycleResults.Lock()
-	defer lifecycleResults.Unlock()
+	lifecycleResults.mu.Lock()
+	defer lifecycleResults.mu.Unlock()
 	if p.epoch == 0 || p.epoch != lifecycleResults.epoch {
 		return
 	}
-	if _, exists := lifecycleResults.results[id]; !exists && len(lifecycleResults.results) >= installstate.MaxInstalledComponents {
+	if _, exists := lifecycleResults.results[id]; !exists && len(lifecycleResults.results) >= MaxLifecycleObservations {
 		return
 	}
 	now := time.Now().UTC()
@@ -101,10 +100,10 @@ func (p LifecyclePublisher) record(id, phase, retention, reason string) {
 	}
 }
 
-func LifecycleForComponent(id string, installed, availableInBinary bool) LifecycleObservation {
-	lifecycleResults.RLock()
+func (lifecycleResults *LifecycleObservations) Describe(id string, installed, availableInBinary bool) LifecycleObservation {
+	lifecycleResults.mu.RLock()
 	result, exists := lifecycleResults.results[id]
-	lifecycleResults.RUnlock()
+	lifecycleResults.mu.RUnlock()
 	if exists {
 		// Eligibility changes must not hide a failed Stop or any other actual
 		// lifecycle result. Copy the timestamp so callers cannot rewrite it.

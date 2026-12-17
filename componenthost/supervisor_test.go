@@ -1,4 +1,4 @@
-package supervisor
+package componenthost
 
 import (
 	"context"
@@ -6,10 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/AviaryDevs/solovey-ui/componenthost"
-	"github.com/AviaryDevs/solovey-ui/componenthost/lifecycle"
-	"github.com/AviaryDevs/solovey-ui/componenthost/registry"
-	"github.com/AviaryDevs/solovey-ui/internal/components/manifest"
+	"github.com/AviaryDevs/solovey-host/hostref"
 )
 
 type recordingLifecycle struct {
@@ -33,7 +30,7 @@ func (l *retryStopLifecycle) Stop(ctx context.Context) error {
 	return nil
 }
 
-func (l recordingLifecycle) Start(context.Context, lifecycle.Context) error {
+func (l recordingLifecycle) Start(context.Context, Ports) error {
 	*l.events = append(*l.events, "start:"+l.id)
 	return nil
 }
@@ -43,31 +40,26 @@ func (l recordingLifecycle) Stop(context.Context) error {
 	return nil
 }
 
-func (l recordingLifecycle) DropData(context.Context, lifecycle.Context) error {
-	*l.events = append(*l.events, "drop:"+l.id)
-	return nil
-}
-
 func TestSupervisorReconcileStartsAndStopsChangedComponents(t *testing.T) {
 	var events []string
-	components := []registry.Component{
+	components := []Entry{
 		testComponent("alpha", &events),
 		testComponent("beta", &events),
 	}
-	active := []registry.Component{components[0]}
-	supervisor := New(lifecycleHostForTest())
-	supervisor.activeComponents = func() ([]registry.Component, error) {
+	active := []Entry{components[0]}
+	supervisor := newSupervisorFixture()
+	load := func() ([]Entry, error) {
 		return active, nil
 	}
 
-	if err := supervisor.Start(context.Background()); err != nil {
+	if err := supervisor.Reconcile(t.Context(), load); err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	if err := supervisor.Start(context.Background()); err != nil {
+	if err := supervisor.Reconcile(t.Context(), load); err != nil {
 		t.Fatalf("idempotent start: %v", err)
 	}
-	active = []registry.Component{components[1]}
-	if err := supervisor.Reconcile(context.Background()); err != nil {
+	active = []Entry{components[1]}
+	if err := supervisor.Reconcile(t.Context(), load); err != nil {
 		t.Fatalf("reconcile: %v", err)
 	}
 
@@ -79,16 +71,16 @@ func TestSupervisorReconcileStartsAndStopsChangedComponents(t *testing.T) {
 
 func TestSupervisorStopStopsRunningComponentsInReverseOrder(t *testing.T) {
 	var events []string
-	components := []registry.Component{
+	components := []Entry{
 		testComponent("alpha", &events),
 		testComponent("beta", &events),
 	}
-	supervisor := New(lifecycleHostForTest())
-	supervisor.activeComponents = func() ([]registry.Component, error) {
+	supervisor := newSupervisorFixture()
+	load := func() ([]Entry, error) {
 		return components, nil
 	}
 
-	if err := supervisor.Start(context.Background()); err != nil {
+	if err := supervisor.Reconcile(t.Context(), load); err != nil {
 		t.Fatalf("start: %v", err)
 	}
 	if err := supervisor.Stop(context.Background()); err != nil {
@@ -104,63 +96,30 @@ func TestSupervisorStopStopsRunningComponentsInReverseOrder(t *testing.T) {
 func TestSupervisorStopRetainsFailedComponentsForRetry(t *testing.T) {
 	var events []string
 	lifecycleValue := &retryStopLifecycle{recordingLifecycle: recordingLifecycle{id: "retry", events: &events}, failures: 1}
-	component := registry.Component{Manifest: manifest.Manifest{ID: "retry", Name: "Retry", Version: "1", Delivery: manifest.DeliveryInProcess}, Lifecycle: lifecycleValue}
-	supervisor := New(lifecycleHostForTest())
-	supervisor.running = []registry.Component{component}
+	component := Entry{ID: "retry", Lifecycle: lifecycleValue, Ports: Ports{Host: hostref.Local()}}
+	supervisor := newSupervisorFixture()
+	if err := supervisor.Reconcile(t.Context(), func() ([]Entry, error) { return []Entry{component}, nil }); err != nil {
+		t.Fatal(err)
+	}
 	if err := supervisor.Stop(context.Background()); err == nil {
 		t.Fatal("failed stop was reported as success")
 	}
-	if len(supervisor.running) != 1 {
+	if !supervisor.Retained("retry") {
 		t.Fatal("failed component was forgotten instead of retained for retry")
 	}
 	if err := supervisor.Stop(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if len(supervisor.running) != 0 {
+	if supervisor.Retained("retry") {
 		t.Fatal("successfully retried component remained running")
 	}
 }
 
-func TestSupervisorDropDataCallsComponentDropper(t *testing.T) {
-	var events []string
-	const componentID = "test-supervisor-drop"
-	component := testComponent(componentID, &events)
-	registry.Register(component)
-	supervisor := New(lifecycleHostForTest())
-
-	if err := supervisor.DropData(context.Background(), componentID); err != nil {
-		t.Fatal(err)
-	}
-	if want := []string{"drop:" + componentID}; !reflect.DeepEqual(events, want) {
-		t.Fatalf("events = %#v, want %#v", events, want)
-	}
+func newSupervisorFixture() *Supervisor {
+	store := new(LifecycleObservations)
+	return NewSupervisor(store.NewPublisher(), nil)
 }
 
-func TestSupervisorDropDataRequiresDurableOwnerLifecycle(t *testing.T) {
-	const componentID = "test-missing-drop-lifecycle"
-	registry.Register(registry.Component{
-		Manifest: manifest.Manifest{ID: componentID, Name: "Missing Drop", Version: "1", Delivery: manifest.DeliveryInProcess,
-			Database: manifest.Database{Tables: []string{"test_missing_drop_rows"}}},
-		Lifecycle: lifecycle.Noop{},
-	})
-	if err := New(lifecycleHostForTest()).DropData(context.Background(), componentID); err == nil {
-		t.Fatal("durable component without a data-drop lifecycle was accepted")
-	}
-}
-
-func testComponent(id string, events *[]string) registry.Component {
-	return registry.Component{
-		Manifest: manifest.Manifest{
-			ID:             id,
-			Name:           id,
-			Version:        "1",
-			Delivery:       manifest.DeliveryInProcess,
-			DefaultEnabled: true,
-		},
-		Lifecycle: recordingLifecycle{id: id, events: events},
-	}
-}
-
-func lifecycleHostForTest() componenthost.Deps {
-	return componenthost.Deps{}
+func testComponent(id string, events *[]string) Entry {
+	return Entry{ID: id, Lifecycle: recordingLifecycle{id: id, events: events}, Ports: Ports{Host: hostref.Local()}}
 }

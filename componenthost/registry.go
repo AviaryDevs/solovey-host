@@ -1,258 +1,109 @@
-package registry
+package componenthost
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"sync"
 
-	"github.com/AviaryDevs/solovey-backend/actions"
-	"github.com/AviaryDevs/solovey-backend/storage/durableowner"
-	"github.com/AviaryDevs/solovey-ui/componenthost"
-	"github.com/AviaryDevs/solovey-ui/componenthost/lifecycle"
-	"github.com/AviaryDevs/solovey-ui/internal/components/manifest"
-
-	"github.com/gin-gonic/gin"
+	"github.com/AviaryDevs/solovey-host/componenthost/manifest"
 )
 
-type Component struct {
-	Manifest      manifest.Manifest
-	Lifecycle     lifecycle.Lifecycle
-	PortLifecycle lifecycle.PortLifecycle
-	Durable       *durableowner.Binding
+const MaxRegisteredComponents = 64
+
+// Registration seals the compiled descriptor and the associated instance or
+// composition binding. It confers neither installation nor activation.
+type Registration[T any] struct {
+	Manifest manifest.Manifest
+	Value    T
 }
 
-type APIRouteRegistrar func(*gin.RouterGroup, componenthost.APIDeps) error
-
-type APIRoutes struct {
-	ComponentID string
-	Register    APIRouteRegistrar
-}
-
-const maxRegisteredComponents = 64
-
-var defaultRegistry = newRegistry()
-
-type registry struct {
+// Registry owns the bounded, unique, deterministic component catalog. Each
+// product holds its own instance and decides what actually links or activates.
+// The zero value is an empty registry.
+type Registry[T any] struct {
 	mu         sync.RWMutex
-	components map[string]Component
-	apiRoutes  []APIRoutes
+	components map[string]Registration[T]
 }
 
-func newRegistry() *registry {
-	return &registry{
-		components: map[string]Component{},
+// Register validates and reserves one descriptor in the product catalog. Bind
+// implements any product-specific admission before publication (for example,
+// checking ports and admitting durable metadata). Bind runs under the registry
+// lock and must not reenter it. Failed or panicking binds publish no entry.
+func (r *Registry[T]) Register(item manifest.Manifest, bind func(manifest.Manifest) (T, error)) error {
+	item = cloneManifest(item)
+	if err := item.Validate(); err != nil {
+		return err
 	}
-}
-
-func Register(component Component) {
-	hooks := durableowner.Hooks{Typed: component.Durable}
-	if migrator, ok := component.Lifecycle.(lifecycle.StagedMigrator); ok {
-		hooks.MigrateStaged = migrator.MigrateStaged
+	if bind == nil {
+		return errors.New("component binding is required")
 	}
-	if rehearser, ok := component.Lifecycle.(lifecycle.RestoreRehearser); ok {
-		hooks.RehearseRestore = rehearser.RehearseRestore
-	}
-	if exclusions, ok := component.Lifecycle.(lifecycle.BackupExclusions); ok {
-		hooks.NonportableBackupTables = exclusions.NonportableBackupTables
-	}
-	defaultRegistry.registerWith(component, func(item manifest.Manifest) {
-		durableowner.RegisterWithHooks(item, hooks)
-	})
-}
-
-func RegisterAPIRoutes(componentID string, register APIRouteRegistrar) {
-	defaultRegistry.registerLegacyAPIRoutes(componentID, register)
-}
-
-func (r *registry) registerLegacyAPIRoutes(componentID string, register APIRouteRegistrar) {
-	component, ok := r.componentByID(componentID)
-	if !ok || component.Manifest.HostAPI != nil {
-		panic(fmt.Errorf("component %q must use its declared typed API boundary", componentID))
-	}
-	r.registerAPIRoutes(componentID, register)
-}
-
-// RegisterPortAPIRoutes binds only the manifest's declared request ports. Routes
-// remain under the existing authenticated/CSRF-protected ComponentHost group.
-func RegisterPortAPIRoutes(componentID string, register func(*gin.RouterGroup, componenthost.Ports) error) {
-	defaultRegistry.registerPortAPIRoutes(componentID, register)
-}
-
-func (r *registry) registerPortAPIRoutes(componentID string, register func(*gin.RouterGroup, componenthost.Ports) error) {
-	component, ok := r.componentByID(componentID)
-	if !ok || component.Manifest.HostAPI == nil || register == nil {
-		panic(fmt.Errorf("component %q typed API contract is required", componentID))
-	}
-	contract := *component.Manifest.HostAPI
-	r.registerAPIRoutes(componentID, func(g *gin.RouterGroup, host componenthost.APIDeps) error {
-		ports, err := host.BindAPI(contract)
-		if err != nil {
-			return err
-		}
-		return register(g, ports)
-	})
-}
-
-func Components() []Component {
-	return defaultRegistry.componentsList()
-}
-
-func ComponentByID(id string) (Component, bool) {
-	return defaultRegistry.componentByID(id)
-}
-
-func ComponentsByID(ids []string) []Component {
-	return defaultRegistry.componentsByID(ids)
-}
-
-func APIRouteRegistrarsByComponentIDs(ids map[string]struct{}) []APIRoutes {
-	return defaultRegistry.apiRouteRegistrarsByComponentIDs(ids)
-}
-
-func (r *registry) register(component Component) {
-	r.registerWith(component, nil)
-}
-
-func (r *registry) registerWith(component Component, admit func(manifest.Manifest)) {
-	if err := component.Manifest.Validate(); err != nil {
-		panic(err)
-	}
-	for _, actionID := range component.Manifest.Actions {
-		if !actions.ComponentAllowed(component.Manifest.ID, component.Manifest.Actions, actionID) {
-			panic(fmt.Errorf("component %q action %q is not admitted", component.Manifest.ID, actionID))
-		}
-	}
-	component.Manifest = component.Manifest.Normalized()
-	if component.PortLifecycle != nil {
-		if component.Lifecycle != nil || component.Manifest.HostAPI == nil {
-			panic(fmt.Errorf("component %q must declare one typed lifecycle contract", component.Manifest.ID))
-		}
-		var err error
-		component.Lifecycle, err = lifecycle.BindPorts(component.Manifest, component.PortLifecycle)
-		if err != nil {
-			panic(fmt.Errorf("component %q: %w", component.Manifest.ID, err))
-		}
-	} else if component.Manifest.HostAPI != nil {
-		panic(fmt.Errorf("component %q Host API requires typed lifecycle", component.Manifest.ID))
-	}
-	if component.Lifecycle == nil {
-		panic(fmt.Errorf("component %q lifecycle is required", component.Manifest.ID))
-	}
-	if component.Durable != nil {
-		if !component.Durable.Matches(component.Manifest) {
-			panic("typed durable owner manifest mismatch")
-		}
-		_, migrate := component.Lifecycle.(lifecycle.Migrator)
-		_, staged := component.Lifecycle.(lifecycle.StagedMigrator)
-		_, restore := component.Lifecycle.(lifecycle.RestoreRehearser)
-		_, inspect := component.Lifecycle.(lifecycle.DropAuthorityInspector)
-		_, drop := component.Lifecycle.(lifecycle.DataDropper)
-		_, backup := component.Lifecycle.(lifecycle.BackupExclusions)
-		if migrate || staged || restore || inspect || drop || backup {
-			panic("typed durable owner cannot also register legacy data hooks")
-		}
-	}
-
+	item = item.Normalized()
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if _, exists := r.components[component.Manifest.ID]; exists {
-		panic(fmt.Errorf("component %q already registered", component.Manifest.ID))
+	if _, exists := r.components[item.ID]; exists {
+		return fmt.Errorf("component %q already registered", item.ID)
 	}
-	if len(r.components) >= maxRegisteredComponents {
-		panic("component registry capacity exceeded")
+	if len(r.components) >= MaxRegisteredComponents {
+		return errors.New("component registry capacity exceeded")
 	}
-	if admit != nil {
-		admit(component.Manifest)
+	value, err := bind(cloneManifest(item))
+	if err != nil {
+		return err
 	}
-	r.components[component.Manifest.ID] = component
+	if r.components == nil {
+		r.components = make(map[string]Registration[T])
+	}
+	r.components[item.ID] = Registration[T]{Manifest: item, Value: value}
+	return nil
 }
 
-func (r *registry) registerAPIRoutes(componentID string, register APIRouteRegistrar) {
-	if componentID == "" {
-		panic("component route registrar id is required")
-	}
-	if register == nil {
-		panic(fmt.Errorf("component %q API route registrar is required", componentID))
-	}
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if len(r.apiRoutes) >= maxRegisteredComponents {
-		panic("component API route registry capacity exceeded")
-	}
-	for _, current := range r.apiRoutes {
-		if current.ComponentID == componentID {
-			panic(fmt.Errorf("component %q API routes already registered", componentID))
-		}
-	}
-	r.apiRoutes = append(r.apiRoutes, APIRoutes{
-		ComponentID: componentID,
-		Register:    register,
-	})
-}
-
-func (r *registry) componentsList() []Component {
+func (r *Registry[T]) Lookup(id string) (Registration[T], bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-
-	components := make([]Component, 0, len(r.components))
-	for _, component := range r.components {
-		components = append(components, snapshot(component))
-	}
-	sort.Slice(components, func(i, j int) bool {
-		return components[i].Manifest.ID < components[j].Manifest.ID
-	})
-	return components
+	item, ok := r.components[id]
+	item.Manifest = cloneManifest(item.Manifest)
+	return item, ok
 }
 
-func (r *registry) componentByID(id string) (Component, bool) {
+func (r *Registry[T]) All() []Registration[T]              { return r.selectIDs(nil, true) }
+func (r *Registry[T]) ByID(ids []string) []Registration[T] { return r.selectIDs(ids, false) }
+
+func (r *Registry[T]) selectIDs(ids []string, all bool) []Registration[T] {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	component, ok := r.components[id]
-	return snapshot(component), ok
-}
-
-func (r *registry) componentsByID(ids []string) []Component {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	seen := make(map[string]struct{}, len(ids))
-	components := make([]Component, 0, len(ids))
-	for _, id := range ids {
-		if _, ok := seen[id]; ok {
-			continue
+	items := make([]Registration[T], 0, len(r.components))
+	if all {
+		for _, item := range r.components {
+			items = append(items, item)
 		}
-		seen[id] = struct{}{}
-		component, ok := r.components[id]
-		if !ok {
-			continue
-		}
-		components = append(components, snapshot(component))
-	}
-	sort.Slice(components, func(i, j int) bool {
-		return components[i].Manifest.ID < components[j].Manifest.ID
-	})
-	return components
-}
-
-func snapshot(component Component) Component {
-	component.Manifest.HostAPI = component.Manifest.HostAPI.Clone()
-	component.Manifest.Actions = append([]string(nil), component.Manifest.Actions...)
-	return component
-}
-
-func (r *registry) apiRouteRegistrarsByComponentIDs(ids map[string]struct{}) []APIRoutes {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
-	routes := make([]APIRoutes, 0, len(r.apiRoutes))
-	for _, route := range r.apiRoutes {
-		if _, ok := ids[route.ComponentID]; ok {
-			routes = append(routes, route)
+	} else {
+		seen := make(map[string]bool, min(len(ids), len(r.components)))
+		for _, id := range ids {
+			if item, ok := r.components[id]; ok && !seen[id] {
+				seen[id] = true
+				items = append(items, item)
+			}
 		}
 	}
-	sort.Slice(routes, func(i, j int) bool {
-		return routes[i].ComponentID < routes[j].ComponentID
-	})
-	return routes
+	for i := range items {
+		items[i].Manifest = cloneManifest(items[i].Manifest)
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Manifest.ID < items[j].Manifest.ID })
+	return items
+}
+
+func cloneManifest(item manifest.Manifest) manifest.Manifest {
+	item.HostAPI = item.HostAPI.Clone()
+	item.TokenScopes = slices.Clone(item.TokenScopes)
+	item.Actions = slices.Clone(item.Actions)
+	item.Frontend.Entries = slices.Clone(item.Frontend.Entries)
+	item.CLI.Entries = slices.Clone(item.CLI.Entries)
+	item.Privileged.Entries = slices.Clone(item.Privileged.Entries)
+	item.Database.Tables = slices.Clone(item.Database.Tables)
+	item.Database.Secrets = slices.Clone(item.Database.Secrets)
+	item.Database.Settings = slices.Clone(item.Database.Settings)
+	item.Database.Files = slices.Clone(item.Database.Files)
+	return item
 }

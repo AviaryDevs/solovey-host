@@ -1,5 +1,5 @@
-// Package resourcepressure is the single neutral owner for resource-pressure
-// evaluation and pressure-aware admission policy.
+// Package resourcepressure classifies sampled local pressure and tracks hysteresis.
+// Thresholds, collection, and operation admission are chosen by the product.
 package resourcepressure
 
 import (
@@ -87,27 +87,6 @@ type Evaluator struct {
 	pendingN   uint32
 	pendingAt  int64
 	recoverAt  int64
-}
-
-func DefaultThresholds() []Threshold {
-	return []Threshold{
-		{ID: "filesystem.data.free_ratio", Direction: LowerIsWorse, Warning: .20, Constrained: .10, Critical: .05, Required: true},
-		{ID: "filesystem.data.free_bytes", Direction: LowerIsWorse, Warning: 2 << 30, Constrained: 1 << 30, Critical: 512 << 20, Required: true},
-		{ID: "filesystem.data.free_inode_ratio", Direction: LowerIsWorse, Warning: .10, Constrained: .05, Critical: .02},
-		{ID: "filesystem.temp.free_ratio", Direction: LowerIsWorse, Warning: .20, Constrained: .10, Critical: .05},
-		{ID: "filesystem.temp.free_bytes", Direction: LowerIsWorse, Warning: 2 << 30, Constrained: 1 << 30, Critical: 512 << 20},
-		{ID: "filesystem.temp.free_inode_ratio", Direction: LowerIsWorse, Warning: .10, Constrained: .05, Critical: .02},
-		{ID: "sqlite.wal.bytes", Direction: HigherIsWorse, Warning: 256 << 20, Constrained: 512 << 20, Critical: 1 << 30},
-		{ID: "sqlite.busy.rate", Direction: HigherIsWorse, Warning: .02, Constrained: .08, Critical: .20},
-		{ID: "memory.used_ratio", Direction: HigherIsWorse, Warning: .80, Constrained: .90, Critical: .96},
-		{ID: "cgroup.memory.used_ratio", Direction: HigherIsWorse, Warning: .80, Constrained: .90, Critical: .96},
-		{ID: "psi.memory.some_avg10", Direction: HigherIsWorse, Warning: 10, Constrained: 30, Critical: 60},
-		{ID: "process.fd.used_ratio", Direction: HigherIsWorse, Warning: .70, Constrained: .85, Critical: .95},
-		{ID: "process.goroutines", Direction: HigherIsWorse, Warning: 1500, Constrained: 4000, Critical: 8000},
-		{ID: "http.active", Direction: HigherIsWorse, Warning: 200, Constrained: 500, Critical: 1000},
-		{ID: "audit.queue.used_ratio", Direction: HigherIsWorse, Warning: .60, Constrained: .80, Critical: .95},
-		{ID: "operations.heavy.active", Direction: HigherIsWorse, Warning: 2, Constrained: 4, Critical: 8},
-	}
 }
 
 func NewEvaluator(thresholds []Threshold) (*Evaluator, error) {
@@ -283,42 +262,6 @@ func validThresholdBounds(threshold Threshold) bool {
 		return threshold.Warning <= 1 && threshold.Constrained <= 1 && threshold.Critical <= 1
 	}
 	return threshold.Warning <= 1<<50 && threshold.Constrained <= 1<<50 && threshold.Critical <= 1<<50
-}
-
-type Admission struct {
-	Allowed    bool   `json:"allowed"`
-	ReasonCode string `json:"reasonCode"`
-	RetryAfter int    `json:"retryAfterSeconds,omitempty"`
-}
-
-func Decide(state State, pressureClass string) Admission {
-	if pressureClass == "essential" || pressureClass == "recovery_essential" {
-		return Admission{Allowed: true, ReasonCode: "essential_operation_preserved"}
-	}
-	switch state {
-	case StateCritical:
-		if pressureClass == "interactive" || pressureClass == "status" || pressureClass == "security_critical" {
-			return Admission{Allowed: true, ReasonCode: "critical_read_or_security_preserved"}
-		}
-		return Admission{ReasonCode: "resource_pressure_critical", RetryAfter: 30}
-	case StateConstrained:
-		if pressureClass == "expensive" || pressureClass == "optional" || pressureClass == "heavy_mutation" || pressureClass == "bounded_component" {
-			return Admission{ReasonCode: "resource_pressure_constrained", RetryAfter: 10}
-		}
-	case StateWarning:
-		if pressureClass == "optional" {
-			return Admission{ReasonCode: "resource_pressure_warning", RetryAfter: 5}
-		}
-	case StateRecovering:
-		if pressureClass == "expensive" || pressureClass == "optional" || pressureClass == "heavy_mutation" || pressureClass == "bounded_component" {
-			return Admission{ReasonCode: "resource_pressure_recovering", RetryAfter: 15}
-		}
-	case StateUnknown:
-		if pressureClass == "heavy_mutation" {
-			return Admission{ReasonCode: "resource_pressure_unknown", RetryAfter: 10}
-		}
-	}
-	return Admission{Allowed: true, ReasonCode: "pressure_admission_allowed"}
 }
 
 func normalizeSignals(now time.Time, signals []Signal) []Signal {

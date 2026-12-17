@@ -1,23 +1,22 @@
-package supervisor
+package componenthost
 
 import (
 	"context"
-	"errors"
 	"testing"
 
-	"github.com/AviaryDevs/solovey-ui/componenthost/registry"
-	"github.com/AviaryDevs/solovey-ui/componenthost/state"
-	"github.com/AviaryDevs/solovey-ui/internal/components/manifest"
+	"github.com/AviaryDevs/solovey-host/hostref"
 )
 
 func TestRemovalRetainsFailedLifecycleAuthority(t *testing.T) {
 	const id = "test-removal-authority"
-	owner := &observedLifecycleFixture{stopErr: errors.New("stop failed")}
-	s := New(lifecycleHostForTest())
-	s.activeComponents = func() ([]registry.Component, error) {
-		return []registry.Component{{Manifest: manifest.Manifest{ID: id}, Lifecycle: owner}}, nil
+	var events []string
+	owner := &retryStopLifecycle{recordingLifecycle: recordingLifecycle{id: id, events: &events}, failures: 1}
+	store := new(LifecycleObservations)
+	s := NewSupervisor(store.NewPublisher(), nil)
+	load := func() ([]Entry, error) {
+		return []Entry{{ID: id, Lifecycle: owner, Ports: Ports{Host: hostref.Local()}}}, nil
 	}
-	if err := s.Start(t.Context()); err != nil {
+	if err := s.Reconcile(t.Context(), load); err != nil {
 		t.Fatal(err)
 	}
 	committed := false
@@ -31,7 +30,6 @@ func TestRemovalRetainsFailedLifecycleAuthority(t *testing.T) {
 	if err := s.TryAdmitRemoval(t.Context(), id, commit); err == nil || committed {
 		t.Fatal("failed Stop discarded lifecycle authority")
 	}
-	owner.stopErr = nil
 	if err := s.Stop(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -40,19 +38,16 @@ func TestRemovalRetainsFailedLifecycleAuthority(t *testing.T) {
 	}
 }
 
-func TestRemovalFencesStartMigrationAndUnknownIncarnation(t *testing.T) {
+func TestRemovalFencesStartAndUnknownIncarnation(t *testing.T) {
 	const id = "test-removal-fence"
-	s := New(lifecycleHostForTest())
+	store := new(LifecycleObservations)
+	s := NewSupervisor(store.NewPublisher(), nil)
 	called := false
 	commit := func() error {
 		called = true
 		if s.mu.TryLock() {
 			s.mu.Unlock()
 			t.Error("Start was not excluded")
-		}
-		if componentMigrationMu.TryLock() {
-			componentMigrationMu.Unlock()
-			t.Error("migration was not excluded")
 		}
 		return nil
 	}
@@ -66,17 +61,11 @@ func TestRemovalFencesStartMigrationAndUnknownIncarnation(t *testing.T) {
 	if err == nil || called {
 		t.Fatal("busy lifecycle admitted a commit")
 	}
-	componentMigrationMu.Lock()
-	err = s.TryAdmitRemoval(t.Context(), id, commit)
-	componentMigrationMu.Unlock()
-	if err == nil || called {
-		t.Fatal("busy migration admitted a commit")
-	}
 	s.observations.RecordStart(id, false)
 	if err := s.TryAdmitRemoval(t.Context(), id, commit); err == nil || called {
 		t.Fatal("unknown failed Start admitted a commit")
 	}
-	_ = state.NewLifecyclePublisher()
+	_ = store.NewPublisher()
 	if err := s.TryAdmitRemoval(t.Context(), id, commit); err == nil || called {
 		t.Fatal("old supervisor incarnation admitted a commit")
 	}

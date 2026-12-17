@@ -1,14 +1,12 @@
-package supervisor
+package componenthost
 
 import (
 	"context"
 	"errors"
-
-	"github.com/AviaryDevs/solovey-ui/componenthost/state"
-	"github.com/AviaryDevs/solovey-ui/internal/components/manifest"
+	"github.com/AviaryDevs/solovey-host/componenthost/manifest"
 )
 
-// TryAdmitRemoval excludes Start and migrations while the installed-state owner
+// TryAdmitRemoval excludes Start and Stop while the installed-state owner
 // performs its final trusted read/metadata commit. Resource/feature inspectors
 // must run before this fence; it is not a generic cleanup callback.
 func (s *Supervisor) TryAdmitRemoval(ctx context.Context, id string, commit func() error) error {
@@ -21,21 +19,15 @@ func (s *Supervisor) TryAdmitRemoval(ctx context.Context, id string, commit func
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if !componentMigrationMu.TryLock() {
-		return errors.New("component migration is busy")
-	}
-	defer componentMigrationMu.Unlock()
 	if !s.mu.TryLock() {
 		return errors.New("component lifecycle is busy")
 	}
 	defer s.mu.Unlock()
-	for _, component := range s.running {
-		if component.Manifest.ID == id {
-			return errors.New("component runtime instance is retained")
-		}
+	if s.retains(id) {
+		return errors.New("component runtime instance is retained")
 	}
 	observation, current := s.observations.Snapshot(id)
-	if !current || observation.InstanceRetention == state.InstanceRetained || observation.Phase == state.LifecycleStartFailed {
+	if !current || observation.InstanceRetention == InstanceRetained || observation.Phase == LifecycleStartFailed {
 		return errors.New("component runtime instance state is unresolved")
 	}
 	if err := ctx.Err(); err != nil {
