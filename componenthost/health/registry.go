@@ -6,21 +6,9 @@ import (
 	"errors"
 	"strings"
 	"sync"
-
-	canonical "github.com/AviaryDevs/solovey-host/componenthost/health"
 )
 
-type Status = canonical.Status
-
-const (
-	StatusOK                = canonical.StatusOK
-	StatusDegraded          = canonical.StatusDegraded
-	StatusMissingCapability = canonical.StatusMissingCapability
-)
-const DefaultTimeout = canonical.DefaultTimeout
 const maxHealthCheckers = 256
-
-type Result = canonical.Result
 
 type Checker interface {
 	ResourceID() string
@@ -80,7 +68,7 @@ func (r *Registry) Register(checker Checker) (func(), error) {
 
 func (r *Registry) Check(ctx context.Context, resourceID string) Result {
 	resourceID = strings.TrimSpace(resourceID)
-	if !healthToken(resourceID, 256) {
+	if !HealthContractTokenValidV1(resourceID, 256) {
 		return Result{Status: StatusMissingCapability, Check: "internal_health", FactCode: "health_check_resource_invalid"}
 	}
 	r.mu.RLock()
@@ -150,14 +138,14 @@ func normalize(resourceID string, result Result) Result {
 	if result.Status != StatusOK && result.Status != StatusDegraded && result.Status != StatusMissingCapability {
 		result.Status = StatusDegraded
 	}
-	if !healthToken(result.Check, 64) {
+	if !HealthContractTokenValidV1(result.Check, 64) {
 		result.Check = "internal_health"
 	}
-	if !healthToken(result.FactCode, 64) {
+	if !HealthContractTokenValidV1(result.FactCode, 64) {
 		result.FactCode = "health_check_failed"
 	}
 	if result.Evidence != nil {
-		if !validEvidence(resourceID, result.Evidence) {
+		if !ValidEvidence(resourceID, result.Evidence) {
 			result.Evidence = nil
 		} else {
 			copy := *result.Evidence
@@ -177,7 +165,7 @@ func checkerResourceID(checker Checker) (id string, ok bool) {
 		}
 	}()
 	id = strings.TrimSpace(checker.ResourceID())
-	return id, healthToken(id, 256)
+	return id, HealthContractTokenValidV1(id, 256)
 }
 
 func safeHealthMatch(matcher Matcher, resourceID string) (matched bool) {
