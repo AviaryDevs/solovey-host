@@ -3,10 +3,81 @@ package fallbacktargets
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+type inventoryBudgetProvider struct {
+	providerV2Stub
+	onInventory func()
+}
+
+func (p inventoryBudgetProvider) InventoryV2(context.Context, InventoryV2Request) (InventoryV2Result, *ProviderContractError) {
+	p.onInventory()
+	return InventoryV2Result{}, nil
+}
+
+func TestFallbackInventoryAndReservationsShareBoundAfterCancellation(t *testing.T) {
+	waitForDrain := func() {
+		t.Helper()
+		deadline := time.NewTimer(5 * time.Second)
+		defer deadline.Stop()
+		tick := time.NewTicker(time.Millisecond)
+		defer tick.Stop()
+		for len(providerReadsV2) != 0 {
+			select {
+			case <-deadline.C:
+				t.Fatal("provider calls did not drain")
+			case <-tick.C:
+			}
+		}
+	}
+	waitForDrain()
+	release := make(chan struct{})
+	retire := sync.OnceFunc(func() { close(release) })
+	t.Cleanup(func() { retire(); waitForDrain() })
+	var started atomic.Int32
+	for range MaxProvidersV2 {
+		ctx, cancel := context.WithCancel(t.Context())
+		r := NewRegistry()
+		_, err := r.RegisterV2(&inventoryBudgetProvider{providerV2Stub: providerV2Stub{id: "budget"}, onInventory: func() {
+			started.Add(1)
+			cancel()
+			<-release
+		}})
+		if err != nil {
+			cancel()
+			t.Fatal(err)
+		}
+		got := r.SnapshotV2(ctx, time.Now())
+		cancel()
+		if len(got.Targets) != 0 || !slices.Equal(got.ReasonCodes, []string{"fallback_target_registry_v2_canceled"}) {
+			t.Fatalf("canceled inventory published a result: %+v", got)
+		}
+	}
+	if started.Load() != MaxProvidersV2 || len(providerReadsV2) != MaxProvidersV2 {
+		t.Fatalf("did not retain the full provider budget: started=%d slots=%d", started.Load(), len(providerReadsV2))
+	}
+	r := NewRegistry()
+	_, err := r.RegisterV2(&providerV2Stub{id: "reservations"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := ListReservationsQueryV1{Limit: 1}
+	got, err := r.ListReservationsV2(t.Context(), query)
+	if err != nil || len(got.Reservations) != 0 || !slices.Equal(got.ReasonCodes, []string{"fallback_target_provider_v2_unavailable"}) {
+		t.Fatalf("reservation reads bypassed the occupied budget: %+v %v", got, err)
+	}
+	retire()
+	waitForDrain()
+	if got, err := r.ListReservationsV2(t.Context(), query); err != nil || len(got.ReasonCodes) != 0 {
+		t.Fatalf("provider capacity did not recover: %+v %v", got, err)
+	}
+}
 
 func TestRegistryV2ReturnsCanonicalTargetOrdering(t *testing.T) {
 	now := time.Unix(1_000, 0).UTC()

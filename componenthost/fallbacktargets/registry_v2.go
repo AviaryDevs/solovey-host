@@ -291,33 +291,32 @@ func safeProviderIDV2(provider ProviderV2) (providerID string, panicked bool) {
 }
 
 func safeInventoryV2(ctx context.Context, provider ProviderV2, request InventoryV2Request) (inventory InventoryV2Result, providerError *ProviderContractError, panicked bool) {
-	type response struct {
-		inventory     InventoryV2Result
-		providerError *ProviderContractError
-		panicked      bool
-	}
-	result := make(chan response, 1)
-	go func() {
-		value := response{}
-		defer func() {
-			if recover() != nil {
-				value = response{panicked: true}
-			}
-			result <- value
-		}()
-		value.inventory, value.providerError = provider.InventoryV2(ctx, request)
-	}()
-	select {
-	case value := <-result:
-		return value.inventory, value.providerError, value.panicked
-	case <-ctx.Done():
-		return InventoryV2Result{}, nil, false
-	}
+	return dispatchProviderReadV2(ctx, func() (InventoryV2Result, *ProviderContractError) {
+		return provider.InventoryV2(ctx, request)
+	})
 }
 
 func safeListReservationsV2(ctx context.Context, provider ProviderV2, query ListReservationsQueryV1) (result ListReservationsResultV1, providerError *ProviderContractError, panicked bool) {
+	return dispatchProviderReadV2(ctx, func() (ListReservationsResultV1, *ProviderContractError) {
+		return provider.ListReservations(ctx, query)
+	})
+}
+
+// A timed-out call keeps its slot until the provider actually returns.
+var providerReadsV2 = make(chan struct{}, MaxProvidersV2)
+
+func dispatchProviderReadV2[T any](ctx context.Context, read func() (T, *ProviderContractError)) (T, *ProviderContractError, bool) {
+	var zero T
+	if ctx.Err() != nil {
+		return zero, nil, false
+	}
+	select {
+	case providerReadsV2 <- struct{}{}:
+	default:
+		return zero, &ProviderContractError{Class: ProviderErrorUnavailable, ReasonCode: "fallback_target_provider_v2_unavailable"}, false
+	}
 	type response struct {
-		result        ListReservationsResultV1
+		result        T
 		providerError *ProviderContractError
 		panicked      bool
 	}
@@ -328,15 +327,16 @@ func safeListReservationsV2(ctx context.Context, provider ProviderV2, query List
 			if recover() != nil {
 				value = response{panicked: true}
 			}
+			<-providerReadsV2
 			resultCh <- value
 		}()
-		value.result, value.providerError = provider.ListReservations(ctx, query)
+		value.result, value.providerError = read()
 	}()
 	select {
 	case value := <-resultCh:
 		return value.result, value.providerError, value.panicked
 	case <-ctx.Done():
-		return ListReservationsResultV1{}, nil, false
+		return zero, nil, false
 	}
 }
 
