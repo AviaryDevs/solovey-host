@@ -1,4 +1,4 @@
-package management
+package managementevidence
 
 import (
 	"context"
@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 const (
@@ -37,10 +37,11 @@ type EvidenceRegistry struct {
 	mu        sync.RWMutex
 	next      uint64
 	providers map[uint64]evidenceEntry
+	slots     chan struct{}
 }
 
 func NewEvidenceRegistry() *EvidenceRegistry {
-	return &EvidenceRegistry{providers: make(map[uint64]evidenceEntry)}
+	return &EvidenceRegistry{providers: make(map[uint64]evidenceEntry), slots: make(chan struct{}, maxEvidenceProviders)}
 }
 
 func (r *EvidenceRegistry) Register(provider EvidenceProvider) (func(), error) {
@@ -83,8 +84,11 @@ func (r *EvidenceRegistry) Snapshot(ctx context.Context, now time.Time) Evidence
 	result := EvidenceSnapshot{Paths: []hostresources.RecoveryPathV1{}, GeneratedAt: now.Unix()}
 	seenPaths := make(map[string]bool)
 	for _, entry := range providers {
-		paths, err := recoveryPaths(ctx, entry.provider, now)
-		if err != nil {
+		paths, err := r.recoveryPaths(ctx, entry.provider, now)
+		r.mu.RLock()
+		_, registered := r.providers[entry.token]
+		r.mu.RUnlock()
+		if err != nil || !registered {
 			result.ReasonCodes = appendReason(result.ReasonCodes, "evidence_provider_unavailable")
 			continue
 		}
@@ -119,12 +123,20 @@ func evidenceProviderID(provider EvidenceProvider) (id string, ok bool) {
 	return id, safeToken(id)
 }
 
-func recoveryPaths(ctx context.Context, provider EvidenceProvider, now time.Time) ([]hostresources.RecoveryPathV1, error) {
+func (r *EvidenceRegistry) recoveryPaths(ctx context.Context, provider EvidenceProvider, now time.Time) ([]hostresources.RecoveryPathV1, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
 	callCtx, cancel := context.WithTimeout(ctx, evidenceTimeout)
 	defer cancel()
+	if err := callCtx.Err(); err != nil {
+		return nil, err
+	}
+	select {
+	case r.slots <- struct{}{}:
+	default:
+		return nil, errors.New("management evidence providers are busy")
+	}
 	type result struct {
 		paths []hostresources.RecoveryPathV1
 		err   error
@@ -137,12 +149,17 @@ func recoveryPaths(ctx context.Context, provider EvidenceProvider, now time.Time
 				value.paths = nil
 				value.err = errors.New("management evidence provider panicked")
 			}
+			// A canceled reader cannot release capacity for a still-running provider.
+			<-r.slots
 			done <- value
 		}()
 		value.paths, value.err = provider.RecoveryPaths(callCtx, now)
 	}()
 	select {
 	case value := <-done:
+		if err := callCtx.Err(); err != nil {
+			return nil, err
+		}
 		return value.paths, value.err
 	case <-callCtx.Done():
 		return nil, callCtx.Err()
@@ -161,14 +178,4 @@ func safeToken(value string) bool {
 		return false
 	}
 	return true
-}
-
-var DefaultEvidence = NewEvidenceRegistry()
-
-func RegisterEvidenceProvider(provider EvidenceProvider) (func(), error) {
-	return DefaultEvidence.Register(provider)
-}
-
-func RecoveryEvidence(ctx context.Context, now time.Time) EvidenceSnapshot {
-	return DefaultEvidence.Snapshot(ctx, now)
 }

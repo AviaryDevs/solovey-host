@@ -1,4 +1,4 @@
-package management
+package managementevidence
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	hostfacts "github.com/AviaryDevs/solovey-ui/componenthost/hostsurface"
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
+	hostfacts "github.com/AviaryDevs/solovey-host/componenthost/hostsurface"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 func TestObservedSSHInventoryPreservesAmbiguityAndTopology(t *testing.T) {
@@ -24,7 +24,7 @@ func TestObservedSSHInventoryPreservesAmbiguityAndTopology(t *testing.T) {
 		DesiredOwner: "system", LastSeen: now.Unix(),
 		ExpiresAt: now.Add(time.Minute).Unix(), Source: "host-surface", ConfidenceBP: 8000,
 		ConfigurationRevision: configuration, ReasonCodes: []string{"owner_ambiguous"}}
-	values := Endpoints(nil, hostfacts.Snapshot{Facts: []hostfacts.HostSurfaceFactV1{surface}}, now)
+	values := Endpoints(nil, hostfacts.Snapshot{Facts: []hostfacts.HostSurfaceFactV1{surface}}, now, nil)
 	if len(values) != 2 {
 		t.Fatalf("endpoints=%#v", values)
 	}
@@ -46,10 +46,16 @@ func TestObservedSSHInventoryPreservesAmbiguityAndTopology(t *testing.T) {
 func TestConfiguredIntentRemainsDistinctFromObservedListener(t *testing.T) {
 	now := time.Unix(10_000, 0).UTC()
 	revision := digestFixture("panel")
-	resource := hostresources.ProtectableResource{ID: "core:panel:web", Kind: "panel_web", Owner: "panel", Protocol: "tcp", Listen: "127.0.0.1", Port: 2053,
+	resource := hostresources.ProtectableResource{ID: "core:node:admin", Kind: "agent_endpoint", Owner: "agent", Protocol: "tcp", Listen: "127.0.0.1", Port: 2053,
 		Capabilities: hostresources.ProtectableResourceCapabilities{ConfigRevision: revision, OwnerRevision: digestFixture("owner")}}
-	values := Endpoints([]hostresources.ProtectableResource{resource}, hostfacts.Snapshot{}, now)
-	if len(values) != 1 || !values[0].ConfiguredIntent || values[0].ObservedListener || values[0].ServiceKind != hostresources.ManagementPanel {
+	resources := []hostresources.ProtectableResource{resource}
+	if got := Endpoints(resources, hostfacts.Snapshot{}, now, nil); len(got) != 0 {
+		t.Fatalf("host inferred a configured endpoint without product policy: %#v", got)
+	}
+	values := Endpoints(resources, hostfacts.Snapshot{}, now, func(kind string) (hostresources.ManagementServiceKind, bool) {
+		return hostresources.ManagementOtherAdmin, kind == "agent_endpoint"
+	})
+	if len(values) != 1 || !values[0].ConfiguredIntent || values[0].ObservedListener || values[0].ServiceKind != hostresources.ManagementOtherAdmin {
 		t.Fatalf("endpoints=%#v", values)
 	}
 }

@@ -1,30 +1,27 @@
-// Package management owns the neutral inventory and recovery-evidence boundary
-// shared by the core and optional components. It intentionally contains no SSH
-// mutation implementation.
-package management
+// Package managementevidence projects management listeners and fences recovery
+// evidence. It grants no mutation or deployment authority.
+package managementevidence
 
 import (
-	"context"
 	"encoding/hex"
 	"net/netip"
 	"sort"
 	"strings"
 	"time"
 
-	hostfacts "github.com/AviaryDevs/solovey-ui/componenthost/hostsurface"
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
+	hostfacts "github.com/AviaryDevs/solovey-host/componenthost/hostsurface"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 const inventoryTTL = 90 * time.Second
 
-// CurrentEndpoints projects configured application intent and observed SSH
-// listeners as distinct facts. Callers must never infer one from the other.
-func CurrentEndpoints(ctx context.Context, now time.Time) []hostresources.ManagementEndpointV1 {
-	resources := hostresources.Snapshot(ctx)
-	return Endpoints(resources.Resources, hostfacts.CurrentSnapshot(), now)
-}
+// ApplicationKind classifies a product's configured resource kinds. A nil
+// function keeps exact owner-provided endpoints and observed SSH only.
+type ApplicationKind func(resourceKind string) (hostresources.ManagementServiceKind, bool)
 
-func Endpoints(resources []hostresources.ProtectableResource, surfaces hostfacts.Snapshot, now time.Time) []hostresources.ManagementEndpointV1 {
+// Endpoints projects configured application intent and observed SSH listeners
+// as distinct facts. Callers must never infer one from the other.
+func Endpoints(resources []hostresources.ProtectableResource, surfaces hostfacts.Snapshot, now time.Time, classify ApplicationKind) []hostresources.ManagementEndpointV1 {
 	now = now.UTC()
 	result := make([]hostresources.ManagementEndpointV1, 0)
 	projected := make(map[string]bool)
@@ -40,7 +37,10 @@ func Endpoints(resources []hostresources.ProtectableResource, surfaces hostfacts
 			}
 			continue
 		}
-		kind, managed := applicationKind(resource.Kind)
+		if classify == nil {
+			continue
+		}
+		kind, managed := classify(resource.Kind)
 		if !managed {
 			continue
 		}
@@ -56,17 +56,6 @@ func Endpoints(resources []hostresources.ProtectableResource, surfaces hostfacts
 		result = append(result, EndpointsFromSurface(surface, now)...)
 	}
 	return dedupe(result)
-}
-
-func applicationKind(resourceKind string) (hostresources.ManagementServiceKind, bool) {
-	switch strings.ToLower(strings.TrimSpace(resourceKind)) {
-	case "panel_web":
-		return hostresources.ManagementPanel, true
-	case "subscription":
-		return hostresources.ManagementSubscriptionAdmin, true
-	default:
-		return "", false
-	}
 }
 
 func configuredEndpoints(resource hostresources.ProtectableResource, kind hostresources.ManagementServiceKind, now time.Time) []hostresources.ManagementEndpointV1 {
@@ -219,8 +208,8 @@ func exactInventoryRevision(value string) bool {
 	return err == nil
 }
 
-// Effective applies endpoint, family, revision, operation and expiry fences to
-// persisted evidence before it reaches any mutating policy consumer.
+// Effective applies endpoint, family, revision and expiry fences to persisted
+// evidence. The caller still checks operation eligibility and consumption.
 func Effective(value hostresources.RecoveryPathV1, endpoints []hostresources.ManagementEndpointV1, now time.Time) hostresources.RecoveryPathV1 {
 	if value.VerificationState != "verified" {
 		return value
