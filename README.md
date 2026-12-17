@@ -13,7 +13,7 @@
 | `componenthost/resources` | Protected resource inventory, exact Fronting/local-proxy/interception references, transport facts, bounded registries and lease/CAS validation. Callers register providers; providers retain execution and lease authority. |
 | `componenthost/hostsurface` | Socket, process, service and listener-owner evidence values with exact identity and freshness validation. |
 | `componenthost/deploymentidentity` | Supervisor-neutral expected application-owner value; installed proof loading stays with deployment adapters. |
-| `componenthost/fallbacktargets` | Bounded target facts, exact references, provider requests and reservation CAS validation; registry and provider storage stay with their owners. |
+| `componenthost/fallbacktargets` | Shared V1/V2 target registry, exact references, provider requests and reservation CAS validation. Providers retain content publication, reservation mutation and storage. |
 | `network/intent` | Shared value-only network intent vocabulary; allocation, accepted plans and execution remain with Network Planner. |
 | `network/nftcontract` | Existing bounded NFT adapter request/result values; path admission, managed-table validation, execution, observation and rollback remain with the platform owner. |
 | `network/planning` | Existing coordinator input/error/ownership views and read interfaces for private immutable plan and candidate receipts; allocation, acceptance, comparison and execution remain with the coordinator. |

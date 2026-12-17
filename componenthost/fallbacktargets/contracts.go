@@ -7,33 +7,15 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	canonical "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
-const (
-	TargetSchemaV1 = "solovey-ui/fallback-target/v1"
-	LeaseSchemaV1  = canonical.LeaseSchemaV1
-	maxTargets     = 4096
-	// MaxReferenceLeases bounds neutral and persistent lease stores. Capacity
-	// exhaustion fails closed instead of growing an unbounded decision map.
-	MaxReferenceLeases = canonical.MaxReferenceLeases
-)
-
-type Readiness = canonical.Readiness
-
-const (
-	ReadinessReady    = canonical.ReadinessReady
-	ReadinessNotReady = canonical.ReadinessNotReady
-	ReadinessStale    = canonical.ReadinessStale
-	ReadinessUnknown  = canonical.ReadinessUnknown
-)
-
-type TargetIdentity = canonical.TargetIdentity
+const TargetSchemaV1 = "solovey-ui/fallback-target/v1"
 
 type EndpointCapability struct {
 	EndpointID         string                        `json:"endpointId"`
@@ -60,10 +42,6 @@ type TargetV1 struct {
 	ConfidenceBP           int                `json:"confidenceBp"`
 	ReasonCodes            []string           `json:"reasonCodes,omitempty"`
 }
-
-type TargetReferenceV1 = canonical.TargetReferenceV1
-
-type ReferenceLeaseV1 = canonical.ReferenceLeaseV1
 
 type Provider interface {
 	ProviderID() string
@@ -142,7 +120,7 @@ func projectedProviderHealthRevision(target FallbackTargetV2) string {
 }
 
 func (r *Registry) Resolve(ctx context.Context, ref TargetReferenceV1, now time.Time) (TargetV1, error) {
-	if err := validReference(ref); err != nil {
+	if err := ref.Validate(); err != nil {
 		return TargetV1{}, err
 	}
 	snapshot := r.Snapshot(ctx, now)
@@ -170,8 +148,6 @@ func (r *Registry) Resolve(ctx context.Context, ref TargetReferenceV1, now time.
 	return TargetV1{}, errors.New("fallback_target_missing")
 }
 
-type LeaseStore = canonical.LeaseStore
-
 type LeaseManager struct {
 	Registry *Registry
 	Store    LeaseStore
@@ -189,7 +165,7 @@ func (m LeaseManager) Acquire(ctx context.Context, holder string, ref TargetRefe
 	if m.Registry == nil || m.Store == nil {
 		return ReferenceLeaseV1{}, errors.New("fallback lease capability is unavailable")
 	}
-	if err := validReference(ref); err != nil {
+	if err := ref.Validate(); err != nil {
 		return ReferenceLeaseV1{}, err
 	}
 	if _, err := m.Registry.Resolve(ctx, ref, now); err != nil {
@@ -296,7 +272,7 @@ func validateTarget(target TargetV1, now time.Time) error {
 	default:
 		return errors.New("target readiness is invalid")
 	}
-	if !validOpaqueID(target.Source, 128) || !validReasons(target.ReasonCodes) {
+	if !validOpaqueID(target.Source, 128) || !validLeaseReasons(target.ReasonCodes) {
 		return errors.New("target source or reasons are invalid")
 	}
 	listen := hostresources.NormalizeListen(target.Endpoint.Bind)
@@ -307,41 +283,6 @@ func validateTarget(target TargetV1, now time.Time) error {
 	return nil
 }
 
-func isSHA256(value string) bool {
-	if len(value) != 64 || value != strings.ToLower(value) {
-		return false
-	}
-	_, err := hex.DecodeString(value)
-	return err == nil
-}
-
-func validReference(ref TargetReferenceV1) error { return ref.Validate() }
-
-func validOpaqueID(value string, limit int) bool {
-	value = strings.TrimSpace(value)
-	if value == "" || len(value) > limit || strings.ContainsAny(value, "/\\?#&={}[]<>\"'\r\n\t ") {
-		return false
-	}
-	for _, r := range value {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || strings.ContainsRune("._:@+-", r) {
-			continue
-		}
-		return false
-	}
-	return true
-}
-
-func validReasons(values []string) bool {
-	if len(values) > 32 {
-		return false
-	}
-	for _, value := range values {
-		if !validOpaqueID(value, 64) {
-			return false
-		}
-	}
-	return true
-}
 func normalizeReasons(values []string) []string {
 	seen := map[string]struct{}{}
 	out := make([]string, 0, min(len(values), 32))
@@ -365,9 +306,5 @@ func normalizeReasons(values []string) []string {
 	sort.Strings(out)
 	return out
 }
-
-type MemoryStore = canonical.MemoryStore
-
-func NewMemoryStore() *MemoryStore { return canonical.NewMemoryStore() }
 
 var Default = NewRegistry()

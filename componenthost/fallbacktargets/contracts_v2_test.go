@@ -11,62 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
 )
-
-func validTargetV2(t *testing.T, providerID, targetID, endpointID string, now time.Time) FallbackTargetV2 {
-	t.Helper()
-	latency := uint32(12)
-	target, err := FinalizeFallbackTargetV2(FallbackTargetV2{
-		Schema:   TargetSchemaV2,
-		Identity: TargetIdentity{ProviderID: providerID, TargetID: targetID},
-		Publish:  PublishFactsV2{Revision: "publish-1", ContentDigest: strings.Repeat("a", 64)},
-		Endpoint: EndpointV2{
-			EndpointID: endpointID, Network: hostresources.NetworkTCP, AddressFamily: hostresources.AddressFamilyIPv4,
-			Address: "127.0.0.1", Port: 8443, Local: true, TransportSecurity: TransportSecurityTLS,
-			ApplicationProtocols: []ApplicationProtocol{ApplicationProtocolHTTP2, ApplicationProtocolHTTP11},
-			AcceptedServerNames:  []string{"www.example.com", "example.com"}, ProxyProtocol: hostresources.CapabilityNo,
-			CanReachManagement: hostresources.CapabilityNo,
-		},
-		Health:           HealthV2{Readiness: ReadinessReady, ObservedAt: now.Unix(), ExpiresAt: now.Add(time.Minute).Unix(), ConnectFirstByteP95MS: &latency},
-		Capacity:         CapacityV2{State: CapacityReady, ReservationSlotsTotal: 8, ReservationSlotsUsed: 1, ObservedAt: now.Unix(), ExpiresAt: now.Add(time.Minute).Unix()},
-		ProviderRevision: "provider-1", Source: "provider_inventory", ConfidenceBP: 10_000,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return target
-}
-
-func reservationFixture(t *testing.T, now time.Time, state ReservationState) ProviderTargetReservationV1 {
-	t.Helper()
-	reference, err := ReferenceV2FromTarget(validTargetV2(t, "provider", "target", "endpoint", now))
-	if err != nil {
-		t.Fatal(err)
-	}
-	value := ProviderTargetReservationV1{
-		Schema: ProviderTargetReservationSchemaV1, ReservationID: "reservation-1", ReservationRevision: "revision-1",
-		HolderID: "operation-1", Purpose: ReservationPurposeNativeFallback, ExactTargetReference: reference, State: state,
-		IssuedAt: now.Unix(), RenewedAt: now.Unix(), FreshnessExpiresAt: now.Add(5 * time.Minute).Unix(),
-	}
-	if state == ReservationReleased {
-		value.ReleasedAt = now.Add(time.Minute).Unix()
-	}
-	return value
-}
-
-func transitionedReservation(current ProviderTargetReservationV1, nextState ReservationState) ProviderTargetReservationV1 {
-	next := current
-	next.State = nextState
-	next.ReservationRevision += "-next"
-	next.RenewedAt++
-	next.FreshnessExpiresAt++
-	if nextState == ReservationReleased {
-		next.ReleasedAt = next.RenewedAt
-	}
-	return next
-}
 
 type providerV2Stub struct {
 	id             string

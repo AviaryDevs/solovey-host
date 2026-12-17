@@ -3,16 +3,15 @@ package fallbacktargets
 import (
 	"context"
 	"errors"
-	canonical "github.com/AviaryDevs/solovey-host/componenthost/fallbacktargets"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
-type RegistrySnapshotV2 = canonical.TargetSnapshotV2
+type RegistrySnapshotV2 = TargetSnapshotV2
 
-type RegistryReservationsV2 = canonical.ReservationSnapshotV2
+type RegistryReservationsV2 = ReservationSnapshotV2
 
 func (r *Registry) RegisterV2(provider ProviderV2) (func(), error) {
 	if provider == nil {

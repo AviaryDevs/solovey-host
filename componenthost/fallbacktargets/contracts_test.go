@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
 
 type fixtureProvider struct {
