@@ -3,25 +3,13 @@ package health
 import (
 	context "context"
 	errors "errors"
-	canonical "github.com/AviaryDevs/solovey-host/componenthost/health"
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 	sort "sort"
 	strings "strings"
 	sync "sync"
 	atomic "sync/atomic"
 )
 
-const LocalProxyProbeCapabilitySchemaV1 = canonical.LocalProxyProbeCapabilitySchemaV1
-const LocalProxyProbeObservationSchemaV1 = canonical.LocalProxyProbeObservationSchemaV1
-const MaxLocalProxyProbeDurationV1 = canonical.MaxLocalProxyProbeDurationV1
-const MaxLocalProxyProbeFreshnessV1 = canonical.MaxLocalProxyProbeFreshnessV1
-const MaxLocalProxyProbeProvidersV1 = canonical.MaxLocalProxyProbeProvidersV1
-
-type LocalProxyProbeTargetV1 = canonical.LocalProxyProbeTargetV1
-type LocalProxyProbeCapabilityV1 = canonical.LocalProxyProbeCapabilityV1
-type LocalProxyProbeRequestV1 = canonical.LocalProxyProbeRequestV1
-type LocalProxyProbeObservationV1 = canonical.LocalProxyProbeObservationV1
-type LocalProxyProbeProviderV1 = canonical.LocalProxyProbeProviderV1
 type LocalProxyProbeRegistryV1 struct {
 	mu             sync.Mutex
 	providers      map[string]localProxyProbeProviderEntry
@@ -207,26 +195,6 @@ func callLocalProxyProbe(ctx context.Context, provider LocalProxyProbeProviderV1
 	case <-ctx.Done():
 		return LocalProxyProbeObservationV1{}, ctx.Err(), false
 	}
-}
-
-func FinalizeLocalProxyProbeCapabilityV1(value LocalProxyProbeCapabilityV1) LocalProxyProbeCapabilityV1 {
-	return canonical.FinalizeLocalProxyProbeCapabilityV1(value)
-}
-
-func FinalizeLocalProxyProbeObservationV1(value LocalProxyProbeObservationV1) LocalProxyProbeObservationV1 {
-	return canonical.FinalizeLocalProxyProbeObservationV1(value)
-}
-
-func validLocalProxyProbeCapability(value LocalProxyProbeCapabilityV1, target LocalProxyProbeTargetV1) bool {
-	return canonical.LocalProxyProbeCapabilityValidV1(value, target)
-}
-
-func validLocalProxyProbeRequest(value LocalProxyProbeRequestV1) bool {
-	return canonical.LocalProxyProbeRequestValidV1(value)
-}
-
-func validateLocalProxyProbeObservation(value LocalProxyProbeObservationV1, request LocalProxyProbeRequestV1, capability LocalProxyProbeCapabilityV1) error {
-	return canonical.ValidateLocalProxyProbeObservationV1(value, request, capability)
 }
 
 var DefaultLocalProxyProbesV1 = NewLocalProxyProbeRegistryV1()

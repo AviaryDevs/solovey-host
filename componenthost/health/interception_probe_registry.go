@@ -3,21 +3,12 @@ package health
 import (
 	context "context"
 	errors "errors"
-	canonical "github.com/AviaryDevs/solovey-host/componenthost/health"
 	sort "sort"
 	strings "strings"
 	sync "sync"
 	time "time"
 )
 
-const InterceptionProbeTargetSchemaV1 = canonical.InterceptionProbeTargetSchemaV1
-const InterceptionProbeObservationSchemaV1 = canonical.InterceptionProbeObservationSchemaV1
-const MaxInterceptionProbeProvidersV1 = canonical.MaxInterceptionProbeProvidersV1
-
-type InterceptionProbeTargetV1 = canonical.InterceptionProbeTargetV1
-type InterceptionProbeRequestV1 = canonical.InterceptionProbeRequestV1
-type InterceptionProbeObservationV1 = canonical.InterceptionProbeObservationV1
-type InterceptionProbeProviderV1 = canonical.InterceptionProbeProviderV1
 type InterceptionProbeRegistryV1 struct {
 	mu        sync.RWMutex
 	next      uint64
@@ -165,10 +156,6 @@ func callInterceptionProbe(ctx context.Context, provider InterceptionProbeProvid
 	case <-ctx.Done():
 		return InterceptionProbeObservationV1{}, ctx.Err(), false
 	}
-}
-
-func healthToken(value string, limit int) bool {
-	return canonical.HealthContractTokenValidV1(value, limit)
 }
 
 var DefaultInterceptionProbesV1 = NewInterceptionProbeRegistryV1()

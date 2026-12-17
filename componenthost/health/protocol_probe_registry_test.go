@@ -1,51 +1,10 @@
 package health
 
 import (
-	"context"
 	"testing"
-	"time"
 
-	hostresources "github.com/AviaryDevs/solovey-ui/componenthost/resources"
+	hostresources "github.com/AviaryDevs/solovey-host/componenthost/resources"
 )
-
-type protocolProbeFixture struct {
-	mutate func(ProtocolProbeRequestV1, *ProtocolProbeObservationV1)
-}
-
-func (*protocolProbeFixture) ProviderID() string       { return "fixture-protocol-probe" }
-func (*protocolProbeFixture) ProviderInstance() string { return "fixture-instance-1" }
-func (p *protocolProbeFixture) Capability(_ context.Context, target ProtocolProbeTargetV1) ProtocolProbeCapabilityV1 {
-	return FinalizeProtocolProbeCapabilityV1(ProtocolProbeCapabilityV1{ProviderID: p.ProviderID(), ProviderInstance: p.ProviderInstance(), ResourceID: target.ResourceID, EndpointID: target.EndpointID, ProtocolClass: target.ProtocolClass, Available: true})
-}
-func (p *protocolProbeFixture) Probe(_ context.Context, request ProtocolProbeRequestV1) (ProtocolProbeObservationV1, error) {
-	started := time.Now().UTC().UnixNano()
-	if started <= request.NotBeforeUnixNano {
-		started = request.NotBeforeUnixNano + 1
-	}
-	probeID := hostresources.Revision(struct {
-		Challenge  string
-		Generation uint64
-	}{request.ChallengeRevision, request.MinimumGeneration})
-	value := ProtocolProbeObservationV1{ProviderID: p.ProviderID(), ProviderInstance: p.ProviderInstance(), ResourceID: request.Target.ResourceID, EndpointID: request.Target.EndpointID,
-		ProtocolClass: request.Target.ProtocolClass, RuntimeRevision: request.Target.RuntimeRevision, CapabilityRevision: request.Target.CapabilityRevision,
-		ConfigurationRevision: request.Target.ConfigurationRevision, SocketRevision: request.Target.SocketRevision, ContributionRevision: request.ContributionRevision,
-		CompositionRevision: request.CompositionRevision, ManagedPlanRevision: request.ManagedPlanRevision, ChallengeRevision: request.ChallengeRevision,
-		Generation: request.MinimumGeneration, ProbeID: probeID, StartedUnixNano: started, CompletedUnixNano: started,
-		ExpiresUnixNano: started + int64(30*time.Second), Passed: true, RequestResponse: true, ExactTarget: true,
-		ResponderRevision: hostresources.Revision(struct{ Challenge, Probe string }{request.ChallengeRevision, probeID})}
-	if p.mutate != nil {
-		p.mutate(request, &value)
-	}
-	return FinalizeProtocolProbeObservationV1(value), nil
-}
-
-func protocolProbeRequestFixture() ProtocolProbeRequestV1 {
-	revision := hostresources.Revision("fixture")
-	return ProtocolProbeRequestV1{Target: ProtocolProbeTargetV1{ResourceID: "core:inbound:1", EndpointID: "udp:ipv4:443", ProtocolClass: hostresources.TransportPlainUDP,
-		RuntimeRevision: revision, CapabilityRevision: revision, ConfigurationRevision: revision, SocketRevision: revision,
-		AddressFamily: hostresources.AddressFamilyIPv4, ConfiguredBind: "127.0.0.1", Port: 443}, ContributionRevision: revision,
-		CompositionRevision: revision, ManagedPlanRevision: revision, ProviderInstance: "fixture-instance-1", NotBeforeUnixNano: time.Now().Add(-time.Second).UnixNano()}
-}
 
 func TestProtocolProbeFreshAcceptsOnlyPostMutationRequestResponse(t *testing.T) {
 	for name, mutate := range map[string]func(ProtocolProbeRequestV1, *ProtocolProbeObservationV1){
