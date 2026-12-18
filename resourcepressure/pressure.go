@@ -1,4 +1,4 @@
-// Package resourcepressure classifies sampled local pressure and tracks hysteresis.
+// Package resourcepressure monitors local pressure and tracks hysteresis.
 // Thresholds, collection, and operation admission are chosen by the product.
 package resourcepressure
 
