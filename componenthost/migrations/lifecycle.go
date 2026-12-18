@@ -38,6 +38,7 @@ var (
 	ErrInvalidStep     = errors.New("component migration step is invalid")
 	ErrChecksumChanged = errors.New("component migration checksum changed")
 	ErrInvalidState    = errors.New("component migration journal state is invalid")
+	errMissingJournal  = errors.New("component migration journal callbacks are required")
 )
 
 func (s Step) Valid() bool { return s.OwnerID != "" && s.StepID != "" && len(s.Checksum) == 64 }
@@ -98,11 +99,15 @@ func FailedPostcondition() Status {
 	return Status{RecoveryRequired, "POSTCONDITION_FAILED", "component_schema_validation_failed"}
 }
 
-// Execute runs one step after admission. It distinguishes an admission
-// failure from a recorded migration or postcondition failure.
+// Execute runs one step after admission. Both admission and finalization
+// must be bound before it can run; a postcondition check also needs its
+// failure recorder. It distinguishes admission from execution failures.
 func Execute(step Step, begin func(Step) (bool, error), finish func(Step, error) error,
 	migrate, validate func() error, validationFailed func(Step) error,
 ) (applied bool, runErr, admissionErr error) {
+	if begin == nil || finish == nil || (validate != nil && validationFailed == nil) {
+		return false, nil, errMissingJournal
+	}
 	run, err := begin(step)
 	if err != nil {
 		return false, nil, err
@@ -110,11 +115,7 @@ func Execute(step Step, begin func(Step) (bool, error), finish func(Step, error)
 	if !run {
 		if validate != nil {
 			if err := validate(); err != nil {
-				var postconditionErr error
-				if validationFailed != nil {
-					postconditionErr = validationFailed(step)
-				}
-				return false, errors.Join(err, postconditionErr), nil
+				return false, errors.Join(err, validationFailed(step)), nil
 			}
 		}
 		return false, nil, nil
@@ -122,9 +123,6 @@ func Execute(step Step, begin func(Step) (bool, error), finish func(Step, error)
 	if migrate != nil {
 		runErr = migrate()
 	}
-	var finishErr error
-	if finish != nil {
-		finishErr = finish(step, runErr)
-	}
+	finishErr := finish(step, runErr)
 	return runErr == nil && finishErr == nil, errors.Join(finishErr, runErr), nil
 }

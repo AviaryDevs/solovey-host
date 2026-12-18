@@ -70,7 +70,32 @@ func TestExecuteDoesNotPublishAfterFailedFinalization(t *testing.T) {
 	if applied, runErr, admissionErr := Execute(step, admit, func(Step, error) error { return failed }, nil, nil, nil); applied || !errors.Is(runErr, failed) || admissionErr != nil {
 		t.Fatalf("failed finalization looked applied: %t %v %v", applied, runErr, admissionErr)
 	}
-	if applied, runErr, admissionErr := Execute(step, func(Step) (bool, error) { return false, nil }, nil, nil, func() error { return failed }, func(Step) error { return nil }); applied || !errors.Is(runErr, failed) || admissionErr != nil {
+	neverFinish := func(Step, error) error { t.Fatal("skipped step was finalized"); return nil }
+	if applied, runErr, admissionErr := Execute(step, func(Step) (bool, error) { return false, nil }, neverFinish, nil, func() error { return failed }, func(Step) error { return nil }); applied || !errors.Is(runErr, failed) || admissionErr != nil {
 		t.Fatalf("failed postcondition looked applied: %t %v %v", applied, runErr, admissionErr)
+	}
+}
+
+func TestExecuteRejectsIncompleteJournalBeforeAdmission(t *testing.T) {
+	step := Step{OwnerID: "fixture", StepID: "component-schema:1", Checksum: strings.Repeat("a", 64)}
+	for _, missing := range []string{"admission", "finalization", "postcondition recorder"} {
+		t.Run(missing, func(t *testing.T) {
+			begin := func(Step) (bool, error) { t.Fatal("incomplete journal admitted work"); return true, nil }
+			finish := func(Step, error) error { t.Fatal("incomplete journal finalized work"); return nil }
+			work := func() error { t.Fatal("incomplete journal ran work"); return nil }
+			var validate func() error
+			switch missing {
+			case "admission":
+				begin = nil
+			case "finalization":
+				finish = nil
+			case "postcondition recorder":
+				validate = work
+			}
+			applied, runErr, admissionErr := Execute(step, begin, finish, work, validate, nil)
+			if applied || runErr != nil || !errors.Is(admissionErr, errMissingJournal) {
+				t.Fatalf("incomplete journal looked applied: %t %v %v", applied, runErr, admissionErr)
+			}
+		})
 	}
 }
